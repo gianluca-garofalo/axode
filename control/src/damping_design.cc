@@ -36,7 +36,10 @@ void DampingDesign::Compute(double damping_ratio) {
   decomposition_.SolveLower(stiffness_);
   stiffness_.transposeInPlace();
   decomposition_.SolveLower(stiffness_);
-  // SelfAdjointEigenSolver::compute() does the same, but it allocates memory
+  // SelfAdjointEigenSolver::compute() does the same, but it allocates memory. The largest entry has
+  // to be one, because the criterion of convergence is too strict for larger numbers
+  const double largest = stiffness_.cwiseAbs().maxCoeff();
+  if (largest > 0.0) stiffness_ /= largest;
   tridiagonal_.compute(stiffness_);
   tridiagonal_.matrixQ().evalTo(transformation_, workspace_);
   diagonal_ = tridiagonal_.diagonal();
@@ -48,7 +51,7 @@ void DampingDesign::Compute(double damping_ratio) {
   // Rounding errors of an ill-conditioned problem can turn a small eigenvalue into a negative one
   internal::Require(squares.minCoeff() >= -1e-3 * squares.maxCoeff(),
                     "DampingDesign: the stiffness is negative in some direction");
-  workspace_ = 2.0 * damping_ratio * squares.cwiseMax(0.0).cwiseSqrt();
+  workspace_ = 2.0 * damping_ratio * (largest * squares.cwiseMax(0.0)).cwiseSqrt();
 
   // D = (L U) diag(2 ζ ω) (L U)ᵀ
   scaled_.noalias() = decomposition_.l().triangularView<Eigen::Lower>() * transformation_;

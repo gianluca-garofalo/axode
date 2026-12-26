@@ -77,6 +77,22 @@ TEST(DampingDesignTest, DoesNotDependOnEarlierUpdates) {
   EXPECT_EQ(design.matrix(), expected.matrix());
 }
 
+// A small flying robot: two of its moments of inertia are the same, so that only rounding errors
+// connect two of its fast modes
+TEST(DampingDesignTest, AcceptsRepeatedModesOfAnyFrequency) {
+  const Eigen::VectorXd inertia{{0.027, 0.027, 0.027, 2.4e-5, 2.4e-5, 3.2e-5}};
+  const Eigen::VectorXd stiffness{{1.0, 1.0, 1.0, 0.05, 0.05, 0.05}};
+  const Eigen::VectorXd size = inertia.cwiseSqrt();
+  const MatrixXd expected = (1.4 * size.cwiseProduct(stiffness.cwiseSqrt())).asDiagonal();
+  DampingDesign design(kSize);
+  for (int i = 0; i < 1000; ++i) {
+    const MatrixXd some = 1e-16 * SomeMatrix(0.0, kSize, kSize, i);
+    const MatrixXd errors = size.asDiagonal() * (some + some.transpose()) * size.asDiagonal();
+    design.Update(MatrixXd(inertia.asDiagonal()) + errors, stiffness.asDiagonal(), 0.7);
+    EXPECT_TRUE(IsNear(design.matrix(), expected, 1e-13));
+  }
+}
+
 TEST(DampingDesignTest, StiffnessMayBeZeroInSomeDirections) {
   const MatrixXd inertia = SomeMassMatrix(0.0, kSize, 1);
   DampingDesign design(kSize);
