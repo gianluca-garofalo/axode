@@ -118,10 +118,11 @@ the import of URDF files.
 ## vcpkg
 
 ```bash
-vcpkg install axode --overlay-ports=packaging/vcpkg --overlay-ports=../overdot/packaging/vcpkg
+vcpkg install "axode[urdf]" --overlay-ports=packaging/vcpkg \
+  --overlay-ports=../overdot/packaging/vcpkg
 ```
 
-`axode[core]` instead of `axode` leaves out the import of URDF files. vcpkg does not notice when the
+`axode` instead of `axode[urdf]` leaves out the import of URDF files. vcpkg does not notice when the
 files of these repositories change: remove the packages first, and add `--binarysource=clear`.
 
 ## Zephyr

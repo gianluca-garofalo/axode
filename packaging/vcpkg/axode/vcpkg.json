@@ -17,9 +17,6 @@
       "host": true
     }
   ],
-  "default-features": [
-    "urdf"
-  ],
   "features": {
     "urdf": {
       "description": "Import of robot models from URDF files",
