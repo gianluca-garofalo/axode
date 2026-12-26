@@ -36,7 +36,8 @@ class Inertia {
   /// No mass.
   Inertia() = default;
 
-  /// From the rotational inertia about the *center of mass*, along the axes of the frame.
+  /// From the rotational inertia about the *center of mass*, along the axes of the frame. Its other
+  /// entries are `-∫ x y dm` and so on. Some CAD programs report them with the opposite sign.
   [[nodiscard]] static Inertia FromCenterOfMass(
       double mass, const Eigen::Vector3d& center_of_mass,
       const Eigen::Matrix3d& inertia_about_center_of_mass);

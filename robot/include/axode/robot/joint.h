@@ -82,6 +82,14 @@ class Joint {
   /// v.segment<3>(base.v_index) = to_body * linear_velocity;
   /// v.segment<3>(base.v_index + 3) = to_body * angular_velocity;
   /// @endcode
+  ///
+  /// The axes of the body turn, so there is another term for an acceleration `[p̈; ω̇]`:
+  ///
+  /// @code
+  /// a.segment<3>(base.v_index) =
+  ///     to_body * (linear_acceleration - angular_velocity.cross(linear_velocity));
+  /// a.segment<3>(base.v_index + 3) = to_body * angular_acceleration;
+  /// @endcode
   [[nodiscard]] static Joint Free();
 
   [[nodiscard]] Type type() const { return type_; }

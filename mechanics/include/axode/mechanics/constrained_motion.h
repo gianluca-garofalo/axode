@@ -42,6 +42,11 @@ namespace axode {
 /// velocity jumps. For this change instead of the acceleration, and the impulse instead of the
 /// force, give an equation with the mass matrix alone, no velocity, no torques and the rate `-J v`.
 ///
+/// A wheel or a round foot touches the ground at a point that moves over its surface, so a frame that
+/// is fixed to the wheel gives a wrong rate. Use a frame at its center, and the rows
+/// `J = J_v + d × J_ω`, where `J_v` and `J_ω` are the upper and the lower half of its Jacobian, and
+/// `d` leads from the point of contact to the center.
+///
 /// For a closed chain, `J` is the Jacobian of a `FrameMotion` whose frame and reference are the two
 /// ends that are connected, without the rows of the motions that the connection allows.
 ///
