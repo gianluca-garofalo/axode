@@ -15,8 +15,9 @@ void QuadraticCost::Clear() {
 
 void QuadraticCost::AddRows(Index first_variable, Index size, Index num_rows) {
   auto rows = rows_.topLeftCorner(size, num_rows);
-  target_.array() *= weights_.array();
-  gradient_.segment(first_variable, size).noalias() -= rows * target_.head(num_rows);
+  auto target = target_.head(num_rows);  // nothing has been written to the entries after it
+  target.array() *= weights_.head(num_rows).array();
+  gradient_.segment(first_variable, size).noalias() -= rows * target;
   for (Index i = 0; i < num_rows; ++i) rows.col(i) *= std::sqrt(weights_[i]);
   auto hessian = hessian_.block(first_variable, first_variable, size, size);
   hessian.selfadjointView<Eigen::Lower>().rankUpdate(rows);
