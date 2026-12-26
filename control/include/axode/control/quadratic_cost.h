@@ -61,8 +61,8 @@ class QuadraticCost {
                                "AddLeastSquares: the cost has too few variables");
     internal::RequireSize(target, matrix.rows(), "AddLeastSquares: the vector b");
     internal::RequireSize(weights, matrix.rows(), "AddLeastSquares: the vector of weights");
-    internal::Require((weights.derived().array() >= 0.0).all(),
-                      "AddLeastSquares: a weight is negative or NaN");
+    internal::Require((weights.derived().array() >= 0.0).all() && weights.derived().allFinite(),
+                      "AddLeastSquares: a weight is negative or not finite");
     const auto& a = internal::Evaluate(matrix);
     const auto& b = internal::Evaluate(target);
     const auto& w = internal::Evaluate(weights);
@@ -94,8 +94,8 @@ class QuadraticCost {
     internal::RequireVariables(first_variable, size, num_variables(),
                                "AddDeviation: the cost has too few variables");
     internal::RequireSize(weights, size, "AddDeviation: the vector of weights");
-    internal::Require((weights.derived().array() >= 0.0).all(),
-                      "AddDeviation: a weight is negative or NaN");
+    internal::Require((weights.derived().array() >= 0.0).all() && weights.derived().allFinite(),
+                      "AddDeviation: a weight is negative or not finite");
     hessian_.diagonal().segment(first_variable, size) += weights;
     gradient_.segment(first_variable, size) -= weights.cwiseProduct(internal::WithOrder<0>(values));
   }

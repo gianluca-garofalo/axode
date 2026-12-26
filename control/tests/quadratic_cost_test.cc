@@ -140,12 +140,14 @@ TEST(QuadraticCostTest, RejectsWrongArguments) {
   ExpectMessage("a weight is negative", [&] { cost.AddLeastSquares(a, one, -one); });
   ExpectMessage("a weight is negative", [&] { cost.AddLeastSquares(a, one, nan); });
   ExpectMessage("a weight is negative", [&] { cost.AddLeastSquares(a, one, -1.0); });
+  ExpectMessage("not finite", [&] { cost.AddLeastSquares(a, one, kUnbounded); });
   ExpectMessage("too few variables", [&] { cost.AddLeastSquares(a, one, one, 1); });
   ExpectMessage("too few variables", [&] { cost.AddLeastSquares(a.leftCols(2), one, one, -1); });
   ExpectMessage("AddDeviation: the vector", [&] { cost.AddDeviation(one, VectorXd::Ones(2)); });
   ExpectMessage("a weight is negative", [&] { cost.AddDeviation(one, -one); });
   ExpectMessage("a weight is negative", [&] { cost.AddDeviation(one, nan); });
   ExpectMessage("a weight is negative", [&] { cost.AddDeviation(one, -1.0); });
+  ExpectMessage("not finite", [&] { cost.AddDeviation(one, kUnbounded); });
   ExpectMessage("too few variables", [&] { cost.AddDeviation(one, one, 3); });
   EXPECT_EQ(cost.hessian(), MatrixXd::Zero(kSize, kSize));
 }

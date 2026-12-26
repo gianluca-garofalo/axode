@@ -91,6 +91,7 @@ TEST(LimitContactForceTest, RejectsWrongArguments) {
   };
   expect_error("must not be negative", {.friction = -0.1});
   expect_error("must not be negative", {.friction = std::numeric_limits<double>::quiet_NaN()});
+  expect_error("the coefficient of friction is infinite", {.friction = kUnbounded});
   expect_error("the axes are not orthonormal", {.friction = 0.5, .axes = 2.0 * axes});
   expect_error("at least three sides", {.friction = 0.5, .axes = axes, .sides = 2});
   expect_error("must not be negative",

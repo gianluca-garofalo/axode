@@ -23,6 +23,7 @@ void RequireValid(const FrictionPyramid& pyramid) {
   Require(friction >= 0.0 && sides >= 3 && max_force >= 0.0,
           "FrictionPyramid: the coefficient of friction and the largest force must not be "
           "negative, and the pyramid needs at least three sides");
+  Require(std::isfinite(friction), "FrictionPyramid: the coefficient of friction is infinite");
   Require((axes.transpose() * axes).isIdentity(1e-6),
           "FrictionPyramid: the axes are not orthonormal");
 }
