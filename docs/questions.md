@@ -329,6 +329,10 @@ const Vector3d roll_pitch_yaw(
     std::atan2(rotation(1, 0), rotation(0, 0)));
 ```
 
+Eigen's `rotation.eulerAngles(2, 1, 0)` returns yaw, pitch and roll, but its first angle is never
+negative. For a yaw of -0.1, it gives other angles for the same rotation: 3.04 for yaw, and about half a
+turn for pitch and roll.
+
 The rates of these angles are not the angular velocity. This is how it depends on them:
 
 ```cpp

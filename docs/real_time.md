@@ -28,6 +28,9 @@ a temporary copy:
 torques.noalias() = gravity_torques - damping * v;
 ```
 
+This works for a sum that begins with a vector, to which products of a matrix and a vector are added.
+`damping * v + torques` and `damping * (v - desired_v)` need memory in spite of `noalias()`.
+
 If an argument contains a product of matrices, calculate the product in this way before the call. Some
 functions need a temporary copy of it otherwise. A product of two matrices with derivatives allocates
 memory whenever its size differs from the one before; `a.lazyProduct(b)` does not.
