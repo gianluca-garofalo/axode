@@ -65,8 +65,9 @@ namespace internal {
 /// Shapes, materials, transmissions, and the damping and friction of joints are ignored, and so are
 /// extensions of the format. An unknown name that is similar to a known one, such as `<inertail>`
 /// or `<limits>`, counts as a mistake and not as an extension. The exception is an attribute next
-/// to the right one, for example `iyx` if there is also `ixy`. A file for the program xacro has to
-/// be converted to URDF first, because its elements would be ignored as well.
+/// to the right one, for example `iyx` if there is also `ixy`. An instruction for the program
+/// xacro, such as `<xacro:include>`, is a mistake as well, because parts of the robot would be
+/// missing.
 ///
 /// Throws `ModelError` if the text does not describe a robot. The message contains the number of
 /// the line with the mistake.

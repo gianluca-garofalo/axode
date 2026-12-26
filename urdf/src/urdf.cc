@@ -168,12 +168,18 @@ std::string_view FindSimilar(std::string_view name, const Names& known_names) {
                                                                             : std::string_view();
 }
 
-/// Rejects misspelled names of elements and attributes directly inside of an element. All others
-/// that the format does not know are extensions for some program, and ignored. So is an attribute
-/// if the right one is there as well, such as `iyx` next to `ixy`.
+/// Rejects misspelled names of elements and attributes directly inside of an element, and what the
+/// program xacro would replace by a part of the robot. All others that the format does not know are
+/// extensions for some program, and ignored. So is an attribute if the right one is there as well,
+/// such as `iyx` next to `ixy`.
 void CheckSpelling(const XMLElement& element, const Names& children, const Names& attributes) {
   for (const XMLElement* child = element.FirstChildElement(); child != nullptr;
        child = child->NextSiblingElement()) {
+    if (std::string_view(child->Name()).starts_with("xacro:")) {
+      Fail(*child,
+           "is an instruction for xacro, which has to process this file first; if the robot is "
+           "complete without it, remove it");
+    }
     if (const std::string_view similar = FindSimilar(child->Name(), children); !similar.empty()) {
       Fail(*child, "is unknown; did you mean <" + std::string(similar) + ">?");
     }
@@ -374,8 +380,7 @@ class UrdfReader {
       root = name;
     }
     if (moved_links_.empty() && (root.empty() || root == kWorldName)) {
-      Fail(robot_,
-           "has no link besides the world; if this is a xacro file, convert it to URDF first");
+      Fail(robot_, "has no link besides the world");
     }
     if (root.empty()) {
       Fail(robot_, "has no root link, because every link is the child of a joint");

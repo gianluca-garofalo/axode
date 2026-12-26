@@ -235,7 +235,7 @@ TEST(UrdfTest, XmlCanBeWrittenInDifferentWays) {
                link + "\r\n</robot>\r\n",
            "<!DOCTYPE robot [<!ENTITY a 'b'>]> <robot name='r'>" + link + "</robot>",
            "<robot name='r' xmlns='http://ros.org' xmlns:xacro='http://ros.org/xacro'> text "
-           "<![CDATA[<link/>]]> <xacro:property name='x' value='1'/>" +
+           "<![CDATA[<link/>]]> <!-- <xacro:arm/> -->" +
                link + "</robot>",
        }) {
     EXPECT_NO_THROW((void)ParseUrdf(text).FindBody(name)) << text;
@@ -380,6 +380,26 @@ TEST(UrdfTest, ExtensionsAreIgnored) {
             "none");
 }
 
+// Without an error, the robot would lose all parts that come from macros. Such a file as the input
+// of another reader: https://github.com/ros/urdfdom/issues/100
+TEST(UrdfTest, InstructionsForXacroAreRejected) {
+  const std::string advice =
+      "is an instruction for xacro, which has to process this file first; if the robot is complete "
+      "without it, remove it";
+  EXPECT_EQ(MessageFor(R"(<link name="a"/> <xacro:arm parent="a"/>)"),
+            "URDF, line 2: <xacro:arm> " + advice);
+  EXPECT_EQ(MessageFor(R"(<link name="a"> <xacro:box_inertia mass="1"/> </link>)"),
+            "URDF, line 2: <xacro:box_inertia> " + advice);
+  EXPECT_EQ(MessageFor(R"(<link name="a"> <inertial> <xacro:steel/> </inertial> </link>)"),
+            "URDF, line 2: <xacro:steel> " + advice);
+  EXPECT_EQ(MessageForJoint("revolute", "<xacro:limits/>"),
+            "URDF, line 4: <xacro:limits> " + advice);
+  // Not where the reader ignores everything, or in a comment
+  EXPECT_EQ(MessageFor(R"(<link name="a"> <visual> <xacro:grey/> </visual> </link>
+                          <!-- <xacro:arm parent="a"/> -->)"),
+            "none");
+}
+
 TEST(UrdfTest, EveryVersionHasItsRules) {
   const auto message_for = [](const std::string& version, const std::string& content) {
     return MessageOf([&] { (void)ParseUrdf(OneJoint(version, "prismatic", content)); });
@@ -416,11 +436,8 @@ TEST(UrdfTest, LinksHaveToFormATree) {
     return R"(<joint name=")" + name + R"(" type="fixed"> <parent link=")" + parent +
            R"("/> <child link=")" + child + "\"/> </joint>\n";
   };
-  // Many files for the program xacro look as follows, and the arm would be missing
-  for (const std::string link : {"", "<link name=\"world\"/>"}) {
-    EXPECT_EQ(MessageFor(link + "<xacro:arm parent=\"world\"/>"),
-              "URDF, line 1: <robot> 'r' has no link besides the world; if this is a xacro file, "
-              "convert it to URDF first");
+  for (const char* const link : {"", "<link name=\"world\"/>"}) {
+    EXPECT_EQ(MessageFor(link), "URDF, line 1: <robot> 'r' has no link besides the world");
   }
   EXPECT_EQ(MessageFor("<link name=\"a\"/>\n<link name=\"a\"/>"),
             "URDF, line 3: <link> 'a' exists more than once");

@@ -43,8 +43,8 @@ void AddUrdf(nb::module_& m) {
 
 The model contains all links with their inertias, all joints with their limits, and the names of
 both. The joint between the world and the root link gets the name ``root_joint``. Shapes,
-materials, transmissions, and the damping and friction of joints are ignored. A file for the program
-xacro has to be converted to URDF first.
+materials, transmissions, and the damping and friction of joints are ignored. Instructions for the
+program xacro are an error: it has to process the file first.
 
 Other programs may number the joints differently, so use their names to exchange configurations.
 Limits that are zero count, although many files from CAD programs contain ``effort="0"`` only
