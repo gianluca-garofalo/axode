@@ -95,6 +95,17 @@ TEST(LimitContactForceTest, SelectsTheVariablesOfALargerProblem) {
   EXPECT_EQ(Value(all.upper()).tail(5), alone.upper());
 }
 
+// Axes from a file, or from a program with single precision
+TEST(LimitContactForceTest, AcceptsAxesThatAreRounded) {
+  for (int i = 0; i < 50; ++i) {
+    const Matrix3d six_digits = 1e-6 * (1e6 * SomePose(0.0, i).linear()).array().round();
+    Eigen::Matrix3f product = Eigen::Matrix3f::Identity();
+    for (int j = 0; j < 10; ++j) product = product * SomePose(0.0, i + j).linear().cast<float>();
+    EXPECT_NO_THROW((void)Constraints({.friction = 0.5, .axes = six_digits})) << i;
+    EXPECT_NO_THROW((void)Constraints({.friction = 0.5, .axes = product.cast<double>()})) << i;
+  }
+}
+
 TEST(LimitContactForceTest, RejectsWrongArguments) {
   const Matrix3d axes = Matrix3d::Identity();
   const auto expect_error = [](const char* message, const FrictionPyramid& pyramid) {
