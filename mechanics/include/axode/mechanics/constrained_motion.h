@@ -38,9 +38,12 @@ namespace axode {
 /// v += time_step * motion.acceleration();
 /// @endcode
 ///
-/// If a foot lifts off, set its rows to zero: they have no effect then. If it touches down, the
-/// velocity jumps. For this change instead of the acceleration, and the impulse instead of the
-/// force, give an equation with the mass matrix alone, no velocity, no torques and the rate `-J v`.
+/// If a foot lifts off, set its rows to zero: they have no effect then. The same holds for rows of
+/// which only rounding errors are left, because no joint can move the foot in their direction.
+///
+/// If a foot touches down, the velocity jumps. For this change instead of the acceleration, and the
+/// impulse instead of the force, give an equation with the mass matrix alone, no velocity, no torques
+/// and the rate `-J v`.
 ///
 /// A wheel or a round foot touches the ground at a point that moves over its surface, so a frame that
 /// is fixed to the wheel gives a wrong rate. Use a frame at its center, and the rows

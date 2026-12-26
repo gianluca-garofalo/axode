@@ -12,8 +12,9 @@ using Eigen::VectorXd;
 namespace {
 
 // The reciprocal of the largest inertia, in kg or kg m^2, that a constraint can feel. If it feels
-// more than that, only rounding errors are left of its row of the Jacobian.
-constexpr double kNoEffect = 1e-20;
+// more than that, only rounding errors are left of its row of the Jacobian, such as those of an angle
+// of 1.57079632679 in the file of a robot.
+constexpr double kNoEffect = 1e-16;
 
 }  // namespace
 

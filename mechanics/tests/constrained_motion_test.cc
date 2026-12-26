@@ -132,7 +132,7 @@ TEST_F(ConstrainedMotionTest, IgnoresConstraintsThatItCannotViolate) {
   ConstrainedMotion expected(0, kSize);
   expected.Update(equation_, velocity_, torques_);
   ConstrainedMotion motion(2, kSize);
-  for (const double scale : {0.0, 1e-17}) {
+  for (const double scale : {0.0, 1e-17, 1e-9}) {
     motion.Update(equation_, velocity_, torques_, scale * jacobian_);
     EXPECT_TRUE(IsNear(motion.acceleration(), expected.acceleration(), 1e-14));
     EXPECT_EQ(motion.constraint_force(), VectorXd::Zero(2));
