@@ -68,6 +68,7 @@ constexpr const char* kEverything = R"(<?xml version="1.0"?>
 TEST(UrdfTest, ReadsTheTree) {
   const RobotModel model = ParseUrdf(kEverything, {.merge_fixed_joints = false});
   EXPECT_EQ(model.name(), "everything");
+  EXPECT_EQ(ParseUrdf("<robot> <link name=\"a\"/> </robot>").name(), "");  // it is optional
   EXPECT_EQ(model.num_bodies(), 7);
   EXPECT_EQ(model.nv(), 1 + 1 + 1 + 6 + 3);
   const Body& arm = model.FindJoint("shoulder");
@@ -203,10 +204,8 @@ class DecimalComma : public std::numpunct<char> {
 };
 
 TEST(UrdfTest, NumbersCanBeWrittenInDifferentWays) {
-  const RobotModel model = ParseUrdf(R"(<robot name="r"> <link name="a"/> <link name="b"/>
-    <joint name="j" type="fixed"> <parent link="a"/> <child link="b"/>
-      <origin xyz=" +1.50e+0  -.25
-                    4.E-1 "/> </joint> </robot>)");
+  const RobotModel model =
+      ParseUrdf(OneJoint("1.0", "fixed", "<origin xyz=\" +1.50e+0\t-.25  \r\n 4.E-1 \"/>"));
   EXPECT_EQ(model.FindFrame("b").offset.translation(), Vector3d(1.5, -0.25, 0.4));
 }
 
@@ -214,12 +213,14 @@ TEST(UrdfTest, NumbersCanBeWrittenInDifferentWays) {
 TEST(UrdfTest, OnlyTheDirectionOfAnAxisMatters) {
   // Even if the square of its length is too large for a number, as in a file that was damaged
   for (const std::string exponent : {"e-5", "e0", "e200"}) {
-    const RobotModel model =
-        ParseUrdf(OneJoint("1.1", "revolute",
-                           "<axis xyz=\"0 -3" + exponent + " 4" + exponent +
-                               "\"/> <origin quat_xyzw=\"0 0 1" + exponent + " 0\"/>"));
-    const Body& body = model.FindBody("b");
-    EXPECT_TRUE(IsNear(body.joint.Twists().col(0).tail<3>(), Vector3d(0.0, -0.6, 0.8), 1e-15));
+    const std::string content = "<axis xyz=\"0 -3" + exponent + " 4" + exponent +
+                                "\"/> <origin quat_xyzw=\"0 0 1" + exponent + " 0\"/>";
+    const RobotModel turning = ParseUrdf(OneJoint("1.1", "revolute", content));
+    const RobotModel sliding = ParseUrdf(OneJoint("1.1", "prismatic", content));
+    const Body& body = turning.FindBody("b");
+    const Vector3d axis(0.0, -0.6, 0.8);
+    EXPECT_TRUE(IsNear(body.joint.Twists().col(0).tail<3>(), axis, 1e-15));
+    EXPECT_TRUE(IsNear(sliding.FindBody("b").joint.Twists().col(0).head<3>(), axis, 1e-15));
     EXPECT_EQ(body.placement.linear().diagonal(), Vector3d(-1.0, -1.0, 1.0));
   }
 }
@@ -284,8 +285,10 @@ std::string MessageForJoint(const std::string& type, const std::string& content,
 TEST(UrdfTest, MessagesSayWhatIsWrongAndWhere) {
   EXPECT_EQ(MessageForJoint("screw", ""), "URDF, line 3: <joint> 'j' has the unknown type 'screw'");
   EXPECT_EQ(MessageForJoint("", ""), "URDF, line 3: <joint> 'j' needs the attribute 'type'");
-  EXPECT_EQ(MessageForJoint("revolute", R"(<axis xyz="0 0 0"/>)"),
-            "URDF, line 4: <axis> must not be zero");
+  for (const std::string axis : {"0 0 0", "0 0 1e-10"}) {
+    EXPECT_EQ(MessageForJoint("revolute", "<axis xyz=\"" + axis + "\"/>"),
+              "URDF, line 4: <axis> must not be zero");
+  }
   for (const std::string axis : {"0 1", "0 0 1 1", "0 0 one", "0 0 nan", "0 0 1e999", "0 0 1e",
                                  "0 0 1,5", "0 0 +-1", "0 0-1", "0 0-1 0"}) {
     EXPECT_EQ(MessageForJoint("revolute", "<axis xyz=\"" + axis + "\"/>"),
@@ -412,6 +415,8 @@ TEST(UrdfTest, EveryVersionHasItsRules) {
             "URDF, line 3: <origin> has a quaternion of length zero");
 
   EXPECT_EQ(message_for("1.1", R"(<limit upper="1"/>)"), "none");
+  EXPECT_EQ(message_for("1.1", R"(<limit lower="1"/>)"),
+            "URDF, line 3: <limit> has a lower limit above the upper one");  // which is zero
   EXPECT_EQ(message_for("1.2", R"(<limit upper="1"/>)"),
             "URDF, line 3: <limit> needs the attribute 'lower'");
   EXPECT_EQ(message_for("1.2", R"(<limit lower="1"/>)"),
@@ -521,6 +526,11 @@ TEST(UrdfTest, CanInsistOnPhysicalInertias) {
   EXPECT_EQ(MessageFor(R"(<link name="a"/>)",
                        {.root_joint = Joint::Free(), .require_physical_inertias = true}),
             "none");  // it has no mass
+  // Many programs write zeros for a link that is only a frame
+  EXPECT_EQ(MessageFor(R"(<link name="a"> <inertial>
+                <mass value="0"/> <inertia ixx="0" iyy="0" izz="0"/> </inertial> </link>)",
+                       {.root_joint = Joint::Free(), .require_physical_inertias = true}),
+            "none");
 }
 
 // The name of a file, not its text: https://github.com/ros/robot_state_publisher/issues/155
