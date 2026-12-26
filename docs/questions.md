@@ -1,0 +1,894 @@
+# Questions and answers
+
+What people who work with models of robots often want to do, and how it is done with Axode. If a result
+looks wrong, begin with [Common mistakes](overview.md#common-mistakes) instead.
+
+In the code, `q`, `v` and `a` are the configuration, the velocity and the acceleration of all joints of the
+robot `model`, and `nv` is the number of velocities. `kinematics` is its `Kinematics`, and `equation` the
+equation of motion from its `DynamicMatrices`. `Value`, `Derivative` and `Constant` belong to Overdot, and
+types such as `VectorXd` to Eigen. Complete programs with this code are in
+[tests/questions](../tests/questions).
+
+In Python, the names are the same in small letters. What already begins with a small letter in C++, such as
+`hand.jacobian`, is an attribute there, without parentheses: see [python.md](python.md).
+
+[Installation](#installation) · [Robots and files](#robots-and-files) ·
+[Poses and Jacobians](#poses-and-jacobians) · [Robots with a free base](#robots-with-a-free-base) ·
+[Inverse kinematics](#inverse-kinematics) · [Torques and forces](#torques-and-forces) ·
+[Contacts and closed chains](#contacts-and-closed-chains) · [Control](#control) ·
+[Optimization, speed and other software](#optimization-speed-and-other-software)
+
+## Installation
+
+### Does Axode run on my computer?
+
+It runs on Linux with a compiler for C++20, such as GCC 11, Clang 16 or a newer one, on processors of the
+types x86-64 and 64-bit ARM. It has not been tried on Windows or macOS yet.
+[installation.md](installation.md) shows the ways for CMake, ROS 2, conda, Debian, Conan, vcpkg and Zephyr.
+For Python, there are compiled packages, see
+[the README of the package](../python/README.md#installation).
+
+## Robots and files
+
+### My file is not a URDF file, but xacro, MJCF or SDF
+
+A **xacro** file is a program that writes a URDF file, so run it first:
+`xacro robot.urdf.xacro > robot.urdf`. In Python, this works without another file:
+
+```python
+import xacro
+
+model = axode.parse_urdf(xacro.process_file("robot.urdf.xacro").toxml())
+```
+
+`LoadUrdf` rejects a file that still contains instructions for xacro.
+
+There is no reader for **other formats**. Let a program that knows the format read the file, and hand its
+numbers to a `RobotBuilder`. For a model of MuJoCo with at most one hinge or slider per body, this is all
+that it takes:
+
+```python
+def from_mujoco(source):
+    """The bodies of a model of MuJoCo, which can have one hinge or one slider each."""
+    robot = axode.RobotBuilder("robot").set_gravity(source.opt.gravity)
+    for i in range(1, source.nbody):
+        body = source.body(i)
+        turn = axode.rotation_from_quaternion(body.iquat)
+        moments = turn @ np.diag(body.inertia) @ turn.T
+        joint, name = axode.Joint.fixed(), f"{body.name} is fixed"
+        if body.jntnum[0] > 0:
+            source_joint = source.joint(body.jntadr[0])
+            name = source_joint.name
+            if source_joint.type[0] == mujoco.mjtJoint.mjJNT_HINGE:
+                joint = axode.Joint.revolute(source_joint.axis, source_joint.pos)
+            else:
+                joint = axode.Joint.prismatic(source_joint.axis)
+        robot.add_link(
+            body.name,
+            parent=source.body(body.parentid[0]).name,
+            joint=joint,
+            placement=axode.make_pose(body.pos, axode.rotation_from_quaternion(body.quat)),
+            inertia=axode.Inertia.from_center_of_mass(body.mass[0], body.ipos, moments),
+            joint_name=name,
+        )
+    return robot.build()
+```
+
+The `damping` and the `armature` of the joints are not a part of the result, see
+[friction](#how-do-i-consider-friction) and [motors](#how-do-i-consider-the-inertia-of-the-motors).
+
+The **shapes** in a URDF file are ignored, so it does not matter if meshes with addresses such as
+`package://...` cannot be found.
+
+### How do I describe a robot by its Denavit-Hartenberg parameters?
+
+`RobotBuilder` needs the pose of each link in the one that carries it, for `q = 0`, and the axis of the
+joint as seen from the link. With the *modified* parameters, the joint turns about the z axis of the link
+itself:
+
+```cpp
+axode::Pose<double> placement(Eigen::AngleAxisd(alpha, Vector3d::UnitX()));
+placement.translate(Vector3d(a, 0.0, d));
+builder.AddLink({.name = name,
+                 .parent = parent,
+                 .joint = axode::Joint::Revolute(Vector3d::UnitZ()),
+                 .placement = placement});
+```
+
+With the *classic* ones, it turns about the z axis of the link before:
+
+```cpp
+axode::Pose<double> placement(Eigen::Translation3d(a, 0.0, d));
+placement.rotate(Eigen::AngleAxisd(alpha, Vector3d::UnitX()));
+const axode::Pose<double> back = placement.inverse();
+builder.AddLink({.name = name,
+                 .parent = parent,
+                 .joint = axode::Joint::Revolute(back.linear().col(2), back.translation()),
+                 .placement = placement});
+```
+
+If the table contains offsets of the angle `theta`, the configuration of this model is `q` plus the offsets.
+
+### In which order are the joints?
+
+In the order of the tree: one branch after the other, each from the base to its end. Branches of the same
+link come in the order in which the file lists their joints. Other programs use other orders, for example
+by name, and so do drivers. So do not copy whole vectors, but use the names:
+
+```cpp
+for (std::size_t i = 0; i < names.size(); ++i) {
+  model.SetJointPosition(names[i], positions[i], q);
+  v[model.FindJoint(names[i]).v_index] = velocities[i];
+}
+```
+
+In a control loop, look up `q_index` and `v_index` once before it begins.
+
+### How do I add a tool or a load?
+
+Attach it. A thing without joints is a robot as well:
+
+```cpp
+const Vector3d center(0.0, 0.0, 0.05);  // of the mass, seen from the hand
+const Vector3d moments(0.004, 0.004, 0.002);
+const axode::RobotModel box =
+    axode::RobotBuilder("box")
+        .AddLink({.name = "box",
+                  .inertia = axode::Inertia::FromCenterOfMass(2.0, center, moments.asDiagonal())})
+        .AddFrame("tip", "box", axode::Pose<double>(Eigen::Translation3d(0.0, 0.0, 0.1)))
+        .Build();
+const axode::RobotModel loaded =
+    axode::MergeFixedJoints(axode::Attach(arm, arm.FindFrame("hand"), box));
+```
+
+All calculations now know its mass, and `tip` is a frame like any other. `MergeFixedJoints` makes it a
+part of the last link, so that nothing becomes slower. A gripper with a file of its own is attached in the
+same way, after `LoadUrdf`.
+
+### The load changes while the robot is working
+
+A model never changes. Make one with the load and one without it before the loop, with all calculations
+that belong to them, and switch between them.
+
+If the load is only known later, its torques can be added to those of the robot without it. They are a
+linear function of ten parameters. Here, `load` is its `Inertia` as seen from the hand:
+
+```cpp
+axode::Regressor regressor(model);
+const axode::Frame& hand = model.FindFrame("hand");
+const int index = model.body(hand.body).parameter_index;
+const axode::InertialParameters parameters = axode::MapInertia(hand.offset, load).Parameters();
+// In every cycle in which the hand holds the load
+regressor.UpdateTorque(kinematics, v, a);
+torques += regressor.torque().middleCols<10>(index) * parameters;
+```
+
+For a robot that stands still or moves slowly, the weight is enough:
+
+```cpp
+const Vector3d weight(0.0, 0.0, -2.0 * 9.81);
+const Vector3d lever = Value(kinematics.PoseOf(hand)).linear() * center;  // from the hand
+axode::Vector6<double> wrench;
+wrench << weight, lever.cross(weight);
+AddExternalWrench(kinematics, hand, -wrench, torques);  // what the motors need in addition
+```
+
+### The robot hangs from the ceiling, or stands on a slope
+
+Attach it to a frame with this pose. Gravity still acts along the z axis of the world:
+
+```cpp
+axode::Pose<double> mounting(Eigen::Translation3d(0.0, 0.0, 2.5));
+mounting.rotate(Eigen::AngleAxisd(std::numbers::pi, Vector3d::UnitX()));  // upside down
+const axode::RobotModel room =
+    axode::RobotBuilder("room").AddFrame("ceiling", "world", mounting).Build();
+const axode::RobotModel hanging = axode::Attach(room, room.FindFrame("ceiling"), arm);
+```
+
+### I only need one arm of my robot
+
+`LockJoints` blocks all joints that you name, in the given configuration. The names of the others stay the
+same:
+
+```cpp
+std::vector<axode::BodyId> others;  // that do not belong to the left arm
+for (const axode::Body& body : robot.bodies()) {
+  const bool is_arm =
+      body.joint_name.starts_with("left_shoulder") || body.joint_name.starts_with("left_elbow");
+  if (body.joint.nv() > 0 && !is_arm) others.push_back(body.id);
+}
+const axode::RobotModel left_arm = axode::LockJoints(robot, others, q);
+```
+
+### Can a model contain two robots?
+
+Yes. A prefix keeps their names apart:
+
+```cpp
+const axode::Pose<double> left(Eigen::Translation3d(0.0, 0.3, 0.0));
+const axode::Pose<double> right(Eigen::Translation3d(0.0, -0.3, 0.0));
+const axode::RobotModel table = axode::RobotBuilder("table")
+                                    .AddFrame("left", "world", left)
+                                    .AddFrame("right", "world", right)
+                                    .Build();
+axode::RobotModel both = axode::Attach(table, table.FindFrame("left"), arm, "left_");
+both = axode::Attach(both, both.FindFrame("right"), arm, "right_");
+```
+
+`FrameMotion<1> grip(both, "left_hand", "right_hand")` is the motion of one hand as seen from the other.
+This is what has to be zero as long as both hold the same thing.
+
+### How can I see the robot?
+
+Axode only draws its tree of links and joints:
+
+```cpp
+std::ofstream("robot.dot") << ToGraphviz(model);  // then: dot -Tsvg robot.dot > robot.svg
+```
+
+For a picture, send `q` to a program that shows the same URDF file, for example RViz, yourdfpy or the
+viewer of MuJoCo. Its joints can have [another order](#in-which-order-are-the-joints).
+
+## Poses and Jacobians
+
+### Where is the hand?
+
+```cpp
+axode::Kinematics<0> kinematics(model);
+kinematics.Update(q);
+const axode::Pose<double> hand = kinematics.PoseOf(model.FindFrame("hand"));
+const axode::Pose<double> from_elbow =
+    kinematics.PoseOf(model.FindFrame("hand"), model.FindJoint("joint4").id);
+```
+
+`FindFrame` knows the names of all links, not those of the joints. The frame of a joint is the one of the
+link that it moves, `model.FindJoint("joint4").id`.
+
+### Which Jacobian do I get, and how do I get the other ones?
+
+`FrameMotion` gives the one for the velocity of the origin of the frame and its angular velocity, both
+along the axes of the world. The others are made from it:
+
+```cpp
+axode::Kinematics<0> kinematics(model);
+axode::FrameMotion<0> hand(model, "hand");
+axode::FrameMotion<0> hand_from_elbow(model, "hand", "link4");  // relative to another link
+Eigen::MatrixXd own_axes(6, model.nv());
+// In every cycle
+kinematics.Update(q);
+hand.Update(kinematics);
+hand_from_elbow.Update(kinematics);
+axode::BodyJacobian(hand, own_axes);
+const axode::Vector6<double> velocity =
+    hand.jacobian * v;  // [velocity of the origin; angular velocity]
+```
+
+Some textbooks use the velocity of the point that passes the origin of the world:
+
+```cpp
+const Eigen::MatrixXd spatial = axode::Adjoint(hand.pose) * own_axes;
+```
+
+This table helps to compare results:
+
+| | Pinocchio | Others |
+|---|---|---|
+| `hand.jacobian` | `LOCAL_WORLD_ALIGNED` | MuJoCo: `mj_jacBody`. Drake: `kV`, seen from and along the world frame, with the last three rows first |
+| `own_axes` | `LOCAL` | |
+| `spatial` | `WORLD` | |
+
+### The point that I need is not a frame of the model
+
+Add it to the model like a tool, or attach it to the moving frame:
+
+```cpp
+const axode::Pose<double> tool_in_hand(Eigen::Translation3d(0.0, 0.02, 0.15));
+axode::MovingFrame<1> tool(model.nv());
+// In every cycle, after hand.Update(kinematics)
+Compose(hand, overdot::Constant(tool_in_hand), tool);
+```
+
+`tool.pose` and `tool.jacobian` are those of the point then. It can also move with respect to the hand,
+if its pose has derivatives.
+
+### How do I get the acceleration of the hand, or the derivative of its Jacobian?
+
+Ask for one more derivative:
+
+```cpp
+axode::Kinematics<2> kinematics(model);
+kinematics.Update(q, v, a);
+const axode::Pose<overdot::Number<2>> pose = kinematics.PoseOf(model.FindFrame("hand"));
+const axode::Vector6<double> acceleration = Derivative<1>(axode::Velocity(pose));
+```
+
+This is what an observer in the world sees. Some libraries also offer a *spatial* acceleration, which is
+smaller by `ω × ṗ` in its first three rows. The product `J̇ v`, which many controllers need, consists of:
+
+```cpp
+axode::FrameMotion<1> hand(model, "hand");
+hand.Update(kinematics);
+const Eigen::MatrixXd jacobian = Value(hand.jacobian);
+const Eigen::MatrixXd jacobian_rate = Derivative<1>(hand.jacobian);
+```
+
+### How do I get roll, pitch and yaw?
+
+As in a URDF file, `rpy` means that the frame turns about the fixed x axis first, then about y, and then
+about z:
+
+```cpp
+const Eigen::Matrix3d rotation =
+    (Eigen::AngleAxisd(yaw, Vector3d::UnitZ()) * Eigen::AngleAxisd(pitch, Vector3d::UnitY()) *
+     Eigen::AngleAxisd(roll, Vector3d::UnitX()))
+        .toRotationMatrix();
+// The angles that belong to a rotation
+const Vector3d roll_pitch_yaw(
+    std::atan2(rotation(2, 1), rotation(2, 2)),
+    std::atan2(-rotation(2, 0), std::hypot(rotation(0, 0), rotation(1, 0))),
+    std::atan2(rotation(1, 0), rotation(0, 0)));
+```
+
+The rates of these angles are not the angular velocity. This is how it depends on them:
+
+```cpp
+const Vector3d angular_velocity =
+    axode::EulerRateMatrix(Vector3d(yaw, pitch, roll), 2, 1, 0) * rates;
+```
+
+Do not use such angles in a controller. At a pitch of 90°, they are not unique, and their rates become
+infinite. `TrackPose` and `TrackOrientation` do not need them.
+
+## Robots with a free base
+
+### Why does `q` have one entry more than `v`?
+
+```cpp
+const axode::RobotModel model =
+    axode::LoadUrdf("humanoid.urdf", {.root_joint = axode::Joint::Free()});
+```
+
+The orientation of the base is a quaternion with four entries, but its angular velocity only has three. So
+`q + v * dt` is not possible. `model.Integrate(q, v, dt, q)` does it right, and `model.Difference` is the
+inverse. Begin with `model.NeutralConfiguration()`, because a quaternion that consists of zeros is none.
+
+### How do I pass on the state of the base from a simulator or an estimator?
+
+```cpp
+// From a pose and a velocity along the axes of the world
+const Eigen::Matrix3d to_base = measured.linear().transpose();
+const axode::Body& base = model.FindJoint("root_joint");
+q.segment<7>(base.q_index) = base.joint.ConfigurationFromPose(measured);
+v.segment<3>(base.v_index) = to_base * linear_velocity;
+v.segment<3>(base.v_index + 3) = to_base * angular_velocity;
+```
+
+This is for a velocity along the axes of the world. Every program has its own habits:
+
+| | Quaternion in `q` | Velocity in `v` | Along the axes of |
+|---|---|---|---|
+| Axode | after the position, `[w, x, y, z]` | linear, then angular | the base |
+| MuJoCo | after the position, `[w, x, y, z]` | linear, then angular | the world for the linear part, the base for the angular one |
+| Pinocchio | after the position, `[x, y, z, w]` | linear, then angular | the base |
+| Drake | before the position, `[w, x, y, z]` | angular, then linear | the world |
+
+A message `nav_msgs/Odometry` of ROS contains the velocity along the axes of its `child_frame_id`.
+
+## Inverse kinematics
+
+### How do I find the joint positions for a pose of the hand?
+
+There is no function for it, but its parts are there. For an arm with ordinary joints, this is enough:
+
+```cpp
+/// Returns nothing if the goal is out of reach, or if the search ended at a limit of the joints.
+std::optional<VectorXd> FindConfiguration(const axode::RobotModel& model, const axode::Frame& frame,
+                                          const axode::Pose<double>& goal, VectorXd q) {
+  axode::Kinematics<0> kinematics(model);
+  axode::FrameMotion<0> motion(model, frame);
+  axode::TrackingTask<0> task(6, model.nv());
+  for (int i = 0; i < 100; ++i) {
+    kinematics.Update(q);
+    motion.Update(kinematics);
+    task.Clear();
+    TrackPose(motion, overdot::Constant(goal), task);
+    const VectorXd error = task.error();
+    if (error.norm() < 1e-9) return q;
+    // Damped least squares. The damping vanishes close to the goal.
+    const MatrixXd j = task.jacobian();
+    MatrixXd a = j * j.transpose();
+    a.diagonal().array() += 1e-9 + 1e-2 * error.squaredNorm();
+    VectorXd step = -j.transpose() * a.llt().solve(error);
+    step *= std::min(1.0, 0.5 / step.cwiseAbs().maxCoeff());  // at most half a radian
+    q = (q + step).cwiseMax(model.limits().lower).cwiseMin(model.limits().upper);
+  }
+  return std::nullopt;
+}
+```
+
+The result depends on the start. For a path, begin with the solution for the point before, so that the
+arm does not jump. If the search ends at a limit, others can succeed:
+
+```cpp
+std::optional<VectorXd> q = FindConfiguration(model, hand, goal, start);
+for (int attempt = 0; !q && attempt < 20; ++attempt) {
+  q = FindConfiguration(model, hand, goal, model.RandomConfiguration(generator));
+}
+```
+
+For the arm of the examples, the first search finds about nine of ten poses that are within its reach, and
+the others find the rest.
+
+### Only the position matters, or the direction of a tool
+
+Then the task has fewer rows. This is all that a drill needs, for example:
+
+```cpp
+task.Clear();
+TrackPoint(motion, overdot::Constant(position), task);
+TrackDirection(motion, Vector3d::UnitZ(), overdot::Constant(Vector3d(0.0, 0.0, -1.0)), task);
+```
+
+The arm can use the rest of its freedom to come close to a posture. Add this to the step:
+
+```cpp
+// What is left of the motion towards a posture if it must not move the hand
+const VectorXd wish = 0.2 * (posture - q);
+step += wish - j.transpose() * a.llt().solve(j * wish);
+```
+
+### How do I consider limits, obstacles or several goals at once?
+
+With a solver for quadratic programs, which finds the best velocities or accelerations in every cycle.
+Axode formulates the problem, see [`control`](overview.md#control), and
+[whole_body_control.cc](../examples/whole_body_control.cc) shows how to connect a solver.
+
+### Which joint velocities move the hand with a given velocity?
+
+```cpp
+const VectorXd v = hand.jacobian.completeOrthogonalDecomposition().solve(velocity);
+```
+
+If there are several, these are the smallest ones. Close to a singular configuration, they become huge.
+The damping in the inverse kinematics above avoids that.
+
+## Torques and forces
+
+### Which torques does the robot need?
+
+```cpp
+axode::InverseDynamics inverse_dynamics(model);
+const VectorXd zero = VectorXd::Zero(model.nv());
+inverse_dynamics.Update(q, v, a);
+const VectorXd motion = inverse_dynamics.torques();  // M a + C v + g, for this motion
+inverse_dynamics.Update(q, v, zero);
+const VectorXd bias = inverse_dynamics.torques();  // C v + g, all that does not depend on a
+inverse_dynamics.Update(q, zero, zero);
+const VectorXd gravity = inverse_dynamics.torques();  // g, holds the robot where it is
+```
+
+If you need the matrices, `DynamicMatrices` calculates them. Their inverse is hardly ever necessary:
+`ForwardDynamics` gives the acceleration for given torques, and `mass_matrix.llt().solve(x)` solves an
+equation. `CentroidalDynamics` calculates the center of mass, its Jacobian, and the momentum of the whole
+robot.
+
+### How do I consider the inertia of the motors?
+
+The gears multiply it by the square of their ratio, so it is often a large part of the inertia of an arm. A
+model does not contain it. The simplest way is to add it to the mass matrix:
+
+```cpp
+axode::EquationOfMotion equation(model.nv());  // before the loop
+// In every cycle
+kinematics.Update(q, v);
+dynamics.Update(kinematics);
+equation = dynamics.equation_of_motion();
+equation.mass_matrix.diagonal() += gear_ratios.cwiseAbs2().cwiseProduct(rotor_inertias);
+```
+
+`InverseDynamics`, `ForwardDynamics` and `Linearization` do not use this matrix. For them, describe each
+rotor as a link that turns faster than its joint:
+
+```cpp
+const double rotor_inertia = 5e-5;  // about the axis of the motor, in kg m^2
+const Vector3d axis = Vector3d::UnitY();
+builder.AddLink({.name = "elbow_rotor",
+                 .parent = "upper",  // carries the motor
+                 .joint = axode::Joint::Revolute(axis),
+                 .placement = elbow,  // like the link that it drives
+                 .inertia = axode::Inertia::FromCenterOfMass(
+                     0.0, Vector3d::Zero(), rotor_inertia * axis * axis.transpose()),
+                 .mimic = {.joint = "elbow", .multiplier = 100.0}});  // the gear ratio
+```
+
+In a URDF file, this is a link with `<mimic joint="elbow" multiplier="100"/>` in its joint.
+
+### How do I consider friction?
+
+Neither the model nor the control laws know it, and `<dynamics>` in a URDF file is ignored. It is one more
+torque:
+
+```cpp
+// The function tanh avoids a jump of the dry friction at the velocity zero
+const VectorXd losses =
+    damping.cwiseProduct(v) + friction.cwiseProduct((v / 0.01).array().tanh().matrix());
+```
+
+A controller adds these torques to its own. There, the desired velocity is the better choice, because a
+compensation with the measured one takes all damping away from the robot.
+
+### How do I simulate the robot?
+
+For a first test of a controller, a few lines are enough:
+
+```cpp
+kinematics.Update(q, v);
+forward_dynamics.Update(kinematics, torques - losses);
+v += time_step * forward_dynamics.acceleration();
+model.Integrate(q, v, time_step, q);
+```
+
+If a light joint has a strong damping, this explodes. Then the damping also belongs into the mass matrix:
+
+```cpp
+MatrixXd mass_matrix = equation.mass_matrix;
+mass_matrix.diagonal() += time_step * damping;
+const VectorXd acceleration =
+    mass_matrix.llt().solve(torques - equation.coriolis_matrix * v - equation.gravity_torques -
+                            damping.cwiseProduct(v));
+```
+
+For contacts, use a simulator such as MuJoCo or Drake.
+[compliant_arm.cc](../examples/compliant_arm.cc) shows this.
+
+### How do I find the force that acts on the hand?
+
+At rest, from the difference between the torques of gravity and those of the motors:
+
+```cpp
+const VectorXd difference = equation.gravity_torques - measured_torques;  // equal to Jᵀ [f; n]
+const axode::Vector6<double> wrench =
+    hand.jacobian.transpose().colPivHouseholderQr().solve(difference);
+```
+
+While the robot moves, an observer finds the same difference without accelerations. Before the loop:
+
+```cpp
+const double rate = 100.0;                     // of the observer, in 1/s
+VectorXd momentum = equation.mass_matrix * v;  // that the model expects
+```
+
+And in every cycle, with the `torques` of the motors:
+
+```cpp
+const VectorXd external =
+    rate * (equation.mass_matrix * v - momentum);  // the estimate of Jᵀ [f; n]
+momentum += time_step * (torques + equation.coriolis_matrix.transpose() * v -
+                         equation.gravity_torques + external);
+```
+
+It contains everything that the model does not know, such as friction and wrong masses. Close to a
+singular configuration, small errors of the torques lead to large errors of the force.
+
+A sensor in the wrist also feels the weight and the inertia of the tool behind it. This is what the tool
+alone would need if it were a robot with a free base. Subtract it from the signal. Here, `sensor` is the
+frame of the sensor, and `inertia` is the `Inertia` of the tool as seen from it:
+
+```cpp
+const axode::Joint free = axode::Joint::Free();
+const axode::RobotModel tool = axode::RobotBuilder("tool")
+                                   .AddLink({.name = "tool", .joint = free, .inertia = inertia})
+                                   .Build();
+axode::InverseDynamics at_sensor(tool);
+// In every cycle, after the update of a Kinematics<2>
+const axode::Pose<overdot::Number<2>> pose = kinematics.PoseOf(sensor);
+const axode::Vector6<overdot::Number<1>> twist = axode::BodyTwist(pose);
+at_sensor.Update(free.ConfigurationFromPose(Value(pose)), Value(twist), Derivative<1>(twist));
+const VectorXd expected = at_sensor.torques();  // [f; n] along the axes of the sensor
+```
+
+In the same way, the force and the moment that any other joint transmits are the six torques of a
+`Joint::Free()` that takes its place in a copy of the model.
+
+### How do I find the masses of my robot, or of a load?
+
+The torques are a linear function of all masses, centers of mass and moments of inertia. Measure a motion
+in which all joints accelerate, and solve a least-squares problem. For a load in the hand:
+
+```python
+kinematics = axode.Kinematics(model, order=1)
+regressor = axode.Regressor(model)
+without_load = axode.InverseDynamics(model)
+hand = model.find_frame("hand")
+first = model.body(hand.body).parameter_index
+matrices, vectors = [], []
+for q, v, a, torques in samples:
+    kinematics.update(q, v)
+    regressor.update_torque(kinematics, v, a)
+    without_load.update(q, v, a)
+    matrices.append(regressor.torque[:, first : first + 10])
+    vectors.append(torques - without_load.torques)
+found = np.linalg.lstsq(np.vstack(matrices), np.concatenate(vectors), rcond=None)[0]
+inertia = axode.map_inertia(axode.inverse(hand.offset), axode.Inertia.from_parameters(found))
+print(inertia.mass, inertia.center_of_mass())
+```
+
+For the whole robot, use all columns of `regressor.torque`, and append `np.diag(v)`, `np.diag(np.sign(v))`
+and `np.diag(a)` for the damping, the dry friction and the motors. Not every parameter has an influence, so
+begin with the values from the CAD program and calculate the smallest change. `with_inertial_parameters`
+makes a model of the result. Because of the noise, it can contain bodies that cannot exist, which
+`Inertia.is_physically_consistent` tells.
+
+## Contacts and closed chains
+
+### Which torques and contact forces hold a standing robot?
+
+There are many solutions. These are the smallest ones. `left_foot` and `right_foot` are the
+`FrameMotion<1>` of the feet:
+
+```cpp
+const Eigen::Index num_motors = nv - 6;  // the first six velocities are those of the free base
+MatrixXd effect(nv, num_motors + 12);    // of the motors and of the wrenches at both feet
+effect << MatrixXd::Identity(nv, nv).rightCols(num_motors), Value(left_foot.jacobian).transpose(),
+    Value(right_foot.jacobian).transpose();
+const VectorXd smallest =
+    effect.completeOrthogonalDecomposition().solve(equation.gravity_torques);
+const VectorXd torques = smallest.head(num_motors);
+const VectorXd wrenches = smallest.tail(12);  // [f; n] of the left foot, then of the right one
+```
+
+This solution does not know that a foot can only push, and that it can slip. `LimitContactForce` turns both
+into constraints for a solver. If the torques are given, there is only one answer:
+
+```cpp
+overdot::MatrixX<1> feet(12, nv);
+feet << left_foot.jacobian, right_foot.jacobian;
+VectorXd generalized_forces = VectorXd::Zero(nv);  // no motor moves the base
+generalized_forces.tail(num_motors) = torques;
+axode::ConstrainedMotion motion(12, nv);
+motion.Update(equation, VectorXd::Zero(nv), generalized_forces, feet);
+// motion.acceleration() and motion.constraint_force()
+```
+
+If a foot touches the ground while it moves, its velocity jumps. `constrained_motion.h` explains how the
+same class calculates this jump.
+
+A robot that stands on one foot is an arm that begins at this foot. Load it without a `root_joint`, and make
+the foot the root of its tree:
+
+```cpp
+const axode::RobotModel robot = axode::LoadUrdf("humanoid.urdf");  // fixed to the world
+const axode::RobotModel standing = axode::Reroot(robot, robot.FindBody("left_foot").id);
+```
+
+Then `InverseDynamics` gives the torques as for any arm, and the `StateSpace` of a `Linearization` is what an
+LQR needs to keep the balance.
+
+### My robot has a closed chain, such as a four-bar linkage
+
+A model is always a tree. Cut the chain at one of its joints, and demand that both ends stay together. A
+frame marks each of them. In this example, `at(x)` is the pose of a point on the x axis, and `rod` returns
+the inertia of a thin rod:
+
+```cpp
+const axode::Joint hinge = axode::Joint::Revolute(Vector3d::UnitY());
+const axode::RobotModel linkage =
+    axode::RobotBuilder("four-bar linkage")
+        .AddLink({.name = "crank", .joint = hinge, .inertia = rod(0.2, 0.5)})
+        .AddLink({.name = "coupler",
+                  .parent = "crank",
+                  .joint = hinge,
+                  .placement = at(0.2),
+                  .inertia = rod(0.5, 1.0)})
+        .AddLink(
+            {.name = "rocker", .joint = hinge, .placement = at(0.5), .inertia = rod(0.4, 0.8)})
+        // The last hinge, where the chain is cut
+        .AddFrame("end of coupler", "coupler", at(0.5))
+        .AddFrame("end of rocker", "rocker", at(0.4))
+        .Build();
+axode::FrameMotion<1> gap(linkage, "end of coupler", "end of rocker");
+axode::ConstrainedMotion motion(2, linkage.nv());
+```
+
+One step of a simulation then looks like this:
+
+```cpp
+kinematics.Update(q, v);
+dynamics.Update(kinematics);
+gap.Update(kinematics);
+overdot::MatrixX<1> jacobian(2, linkage.nv());  // the end moves neither along x nor along z
+jacobian << gap.jacobian.row(0), gap.jacobian.row(2);
+const Eigen::Vector2d opening(Value(gap.pose).translation().x(),
+                              Value(gap.pose).translation().z());
+const VectorXd rate = -40.0 * Value(jacobian) * v - 400.0 * opening;  // closes it again
+motion.Update(dynamics.equation_of_motion(), v, torques, jacobian, rate);
+v += time_step * motion.acceleration();
+linkage.Integrate(q, v, time_step, q);
+```
+
+`rate` keeps the gap small. Without it, the errors of the integration add up. Joints without a motor have the
+torque zero. The simulation has to begin with a chain that is closed: `gap.pose` and `gap.jacobian` are all
+that Newton's method needs to find such a configuration.
+
+### How do I describe wheels?
+
+The chassis has a `Joint::Planar`, and each wheel turns about its axle. That they roll without slipping is
+a constraint on the velocity. Here, `left` and `right` are the `FrameMotion<1>` of the wheels, and `rolling`
+is an object of the type `LinearConstraints<1>`:
+
+```cpp
+// In every cycle
+kinematics.Update(q, v);
+left.Update(kinematics);
+right.Update(kinematics);
+rolling.Clear();
+Check(RollWheel(left, Vector3d::UnitY(), radius, rolling));
+Check(RollWheel(right, Vector3d::UnitY(), radius, rolling));
+// The rates of the wheels for a motion of the chassis: rolling.matrix() * v has to be zero
+const Vector3d chassis(speed * std::cos(q[2]), speed * std::sin(q[2]), turning);
+const MatrixXd a = Value(rolling.matrix());
+const Eigen::Vector2d rates =
+    a.rightCols(2).colPivHouseholderQr().solve(-a.leftCols(3) * chassis);
+```
+
+`VelocityChange` with `overdot::NullSpaceBasis(rolling.matrix())` gives an equation of motion without the
+forces at the wheels. `steered_wheels.h` is for wheels that can be steered.
+
+### Two joints of my robot cannot move independently
+
+If one follows the other, like the fingers of many grippers, the element `<mimic>` of a URDF file is all
+that is needed, or the field `mimic` of a link in a `RobotBuilder`. Both have one entry in `q` and `v`
+together, so use their names:
+
+```cpp
+model.SetJointPosition("right_finger", 0.02, q);  // also moves the other finger
+const double left = model.JointPosition("left_finger", q);
+```
+
+For other couplings `v = T w`, for example by a differential gear, `VelocityChange` gives the equation of
+motion for the velocities `w` of the motors.
+
+## Control
+
+### The hand stays below its goal, or it moves up
+
+If it stays **below** the goal, there is a weight that the model does not know. The controller is a spring,
+which yields by `m g / K`: this is 25 mm for 1 kg and 400 N/m. Add the load to the model, or choose a larger
+stiffness. An integral of the error lifts a load that nobody knows:
+
+```cpp
+// 2.0 per second; with a much larger factor, the hand begins to swing
+integral += 2.0 * time_step * Value(task.error());
+torques -= Value(task.jacobian()).transpose() * stiffness.asDiagonal() * integral;
+```
+
+But it also presses harder and harder against everything that the hand touches, so clear it there.
+
+If it moves **up**, gravity is compensated twice. Some robots, such as those of Franka, do it on their own.
+Then send only the rest:
+
+```cpp
+// The robot adds the torques of gravity on its own
+const VectorXd command = control.torques() - equation.gravity_torques;
+```
+
+### The robot vibrates
+
+The torque stays the same during a whole cycle, and this limits the damping. A joint with the inertia `m`
+becomes unstable if its damping is larger than `2 m / T` for cycles of the duration `T`, and even earlier if
+its velocity is measured with a delay. This happens to the light joints of the wrist first, above all in a
+simulation without the inertia of the motors. `DampingDesign` chooses a damping that fits the present
+inertia:
+
+```cpp
+damping.Update(task_dynamics.inertia(), stiffness.asDiagonal(), 1.0);  // the damping ratio
+control.Update(task_dynamics, task, v, stiffness.asDiagonal(), damping.matrix(), others);
+```
+
+Other frequent reasons are goals that jump instead of moving, an arm that is almost stretched out, which
+`TaskDynamics` reports, and limits with a `rate` that is not much smaller than the number of cycles per
+second.
+
+### A joint without limits turns the long way
+
+The position of a `continuous` joint counts the turns, which matters for the cables of a real robot. So the
+way from 3 to -3 rad is almost one turn long. If only the direction matters, use the shortest one:
+
+```cpp
+const double error = std::remainder(q[i] - goal, 2.0 * std::numbers::pi);
+```
+
+If the sensor of the joint only knows one turn, let the coordinate
+[continue](overview.md#common-mistakes).
+
+### How do I avoid collisions of shapes that are not capsules?
+
+A library for collision detection, such as Coal, FCL or MuJoCo, calculates the distance of other shapes and
+their closest points. The constraint follows from them in the same way as in `AvoidCollision`:
+
+```python
+normal = (on_hand - on_table) / distance  # both points along the axes of the world
+lever = on_hand - hand.pose[:3, 3]
+point_jacobian = hand.jacobian[:3] - axode.skew(lever) @ hand.jacobian[3:]
+gradient = normal @ point_jacobian  # the rate of the distance is gradient @ v
+constraints.clear()
+axode.add_lower_bound(gradient[None], [-10.0 * (distance - 0.02)], constraints)
+```
+
+## Optimization, speed and other software
+
+### Does Axode calculate derivatives for an optimization?
+
+Yes, those of the equation of motion:
+
+```cpp
+axode::Kinematics<2> kinematics(model);
+axode::Linearization linearization(model);
+axode::StateSpace system(model.nv());
+// In every step of the optimization
+kinematics.Update(q, v, a);
+linearization.Update(kinematics);  // of the inverse dynamics: M, D and K
+system.Update(linearization);      // of the forward dynamics: A and B
+```
+
+and those of the Jacobian of a frame:
+
+```cpp
+axode::JacobianPartials hand(model, "hand");
+hand.Update(kinematics);
+Eigen::MatrixXd velocity_by_q(6, model.nv());  // how the velocity J v depends on the coordinates
+int column = 0;
+for (const auto& partial : hand.partials()) velocity_by_q.col(column++) = partial * v;
+```
+
+These derivatives are along the axes of `v`. This matters for a free base, where `q` has another size. For a
+robot at rest, `linearization.stiffness_matrix()` is the gradient of the torques of gravity.
+
+### Can I use CasADi, PyTorch or a GPU, or generate code?
+
+No. A model only calculates with `double` and its time derivatives. For symbolic formulas, for the gradient
+of a whole simulation, or for thousands of robots at once, use a library that is made for it. For example,
+[adam](https://github.com/gbionics/adam) works with CasADi, JAX and PyTorch, and
+[Pinocchio](https://github.com/stack-of-tasks/pinocchio) with CasADi and a generator of code.
+
+### Can I use `float`, or several threads?
+
+There is only `double`. In Python, arrays of other types are converted. Threads can share a model, but each
+one needs calculations of its own:
+
+```cpp
+const axode::RobotModel model = axode::LoadUrdf("arm.urdf");
+const auto work = [&model](const VectorXd& q, double& height) {
+  axode::Kinematics<0> kinematics(model);  // one for each thread
+  kinematics.Update(q);
+  height = kinematics.PoseOf(model.FindFrame("hand")).translation().z();
+};
+```
+
+[real_time.md](real_time.md) is about loops that must never be late.
+
+### Another library gives a different result
+
+These are the most frequent reasons, in the order in which to check them:
+
+1. The joints have [another order](#in-which-order-are-the-joints).
+2. The free base has
+   [another convention](#how-do-i-pass-on-the-state-of-the-base-from-a-simulator-or-an-estimator).
+3. It is [another Jacobian](#which-jacobian-do-i-get-and-how-do-i-get-the-other-ones), or its last three rows
+   come first.
+4. The other model contains the inertia of the motors (`armature` in MuJoCo and Pinocchio), or damping and
+   friction from the file.
+5. Gravity is different, or zero.
+6. Only the Coriolis matrix is different. There are many of them, but the product `C v` has to be the same.
+
+### What does Axode leave to others?
+
+| Task | For example |
+|---|---|
+| Quadratic programs, and priorities between tasks | DAQP, OSQP, ProxQP, qpOASES |
+| The optimization of whole motions | CasADi, Crocoddyl, Drake |
+| Motions as fast as the limits allow | Ruckig between two states, TOPP-RA along a path |
+| Plans around obstacles | MoveIt, OMPL |
+| Simulation with contacts | MuJoCo, Drake |
+| Distances between meshes | Coal, FCL |
+| Pictures of the robot | RViz, yourdfpy, MuJoCo |

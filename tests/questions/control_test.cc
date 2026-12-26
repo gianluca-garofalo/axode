@@ -1,0 +1,258 @@
+// Inverse kinematics and control in docs/questions.md, which shows the code between "begin" and
+// "end".
+#include "test_support/is_near.h"
+#include "tests/questions/arm.h"
+
+#include <axode/control/damping_design.h>
+#include <axode/control/tracking_control.h>
+#include <axode/control/tracking_task.h>
+#include <axode/mechanics/equation_of_motion.h>
+#include <axode/mechanics/status.h>
+#include <axode/mechanics/task_dynamics.h>
+#include <axode/robot/dynamic_matrices.h>
+#include <axode/robot/forward_dynamics.h>
+#include <axode/robot/frame_motion.h>
+#include <axode/robot/inertia.h>
+#include <axode/robot/kinematics.h>
+#include <axode/robot/model_operations.h>
+#include <axode/robot/robot_builder.h>
+#include <axode/robot/robot_model.h>
+#include <axode/spatial/pose.h>
+#include <axode/spatial/types.h>
+#include <axode/urdf/urdf.h>
+#include <overdot/matrix.h>
+#include <overdot/transform.h>
+
+#include <Eigen/Core>
+#include <Eigen/Dense>
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <optional>
+#include <random>
+
+namespace {
+
+using Eigen::MatrixXd;
+using Eigen::Vector3d;
+using Eigen::VectorXd;
+using overdot::Value;
+using questions::Arm;
+using test_support::IsNear;
+
+axode::Pose<double> PoseOfHand(const axode::RobotModel& model, const VectorXd& q) {
+  axode::Kinematics<0> kinematics(model);
+  kinematics.Update(q);
+  return kinematics.PoseOf(model.FindFrame("hand"));
+}
+
+// begin inverse_kinematics
+/// Returns nothing if the goal is out of reach, or if the search ended at a limit of the joints.
+std::optional<VectorXd> FindConfiguration(const axode::RobotModel& model, const axode::Frame& frame,
+                                          const axode::Pose<double>& goal, VectorXd q) {
+  axode::Kinematics<0> kinematics(model);
+  axode::FrameMotion<0> motion(model, frame);
+  axode::TrackingTask<0> task(6, model.nv());
+  for (int i = 0; i < 100; ++i) {
+    kinematics.Update(q);
+    motion.Update(kinematics);
+    task.Clear();
+    TrackPose(motion, overdot::Constant(goal), task);
+    const VectorXd error = task.error();
+    if (error.norm() < 1e-9) return q;
+    // Damped least squares. The damping vanishes close to the goal.
+    const MatrixXd j = task.jacobian();
+    MatrixXd a = j * j.transpose();
+    a.diagonal().array() += 1e-9 + 1e-2 * error.squaredNorm();
+    VectorXd step = -j.transpose() * a.llt().solve(error);
+    step *= std::min(1.0, 0.5 / step.cwiseAbs().maxCoeff());  // at most half a radian
+    q = (q + step).cwiseMax(model.limits().lower).cwiseMin(model.limits().upper);
+  }
+  return std::nullopt;
+}
+// end
+
+TEST(InverseKinematicsTest, Pose) {
+  const axode::RobotModel model = Arm().model;
+  const axode::Frame& hand = model.FindFrame("hand");
+  const VectorXd start = VectorXd::Constant(7, 0.3);
+  std::mt19937 generator(7);
+  int num_found_at_once = 0;
+  for (int i = 0; i < 100; ++i) {
+    const axode::Pose<double> goal = PoseOfHand(model, model.RandomConfiguration(generator));
+    if (FindConfiguration(model, hand, goal, start)) ++num_found_at_once;
+    // begin several_starts
+    std::optional<VectorXd> q = FindConfiguration(model, hand, goal, start);
+    for (int attempt = 0; !q && attempt < 20; ++attempt) {
+      q = FindConfiguration(model, hand, goal, model.RandomConfiguration(generator));
+    }
+    // end
+    ASSERT_TRUE(q.has_value()) << i;
+    EXPECT_TRUE(IsNear(PoseOfHand(model, *q).matrix(), goal.matrix(), 1e-8)) << i;
+    EXPECT_TRUE((q->array() <= model.limits().upper.array()).all()) << i;
+    EXPECT_TRUE((q->array() >= model.limits().lower.array()).all()) << i;
+  }
+  EXPECT_GE(num_found_at_once, 85);
+  axode::Pose<double> too_far = axode::Pose<double>::Identity();
+  too_far.translation() = Vector3d(2.0, 0.0, 0.0);
+  EXPECT_FALSE(FindConfiguration(model, hand, too_far, start));
+}
+
+TEST(InverseKinematicsTest, PointAndDirection) {
+  const axode::RobotModel model = Arm().model;
+  axode::Kinematics<0> kinematics(model);
+  axode::FrameMotion<0> motion(model, "hand");
+  axode::TrackingTask<0> task(6, model.nv());
+  const Vector3d position = PoseOfHand(model, Arm().q).translation();
+  const VectorXd posture = VectorXd::Constant(7, 0.2);
+  VectorXd q = VectorXd::Constant(7, 0.4);
+  for (int i = 0; i < 400; ++i) {
+    kinematics.Update(q);
+    motion.Update(kinematics);
+    // begin point_and_direction
+    task.Clear();
+    TrackPoint(motion, overdot::Constant(position), task);
+    TrackDirection(motion, Vector3d::UnitZ(), overdot::Constant(Vector3d(0.0, 0.0, -1.0)), task);
+    // end
+    const VectorXd error = task.error();
+    const MatrixXd j = task.jacobian();
+    MatrixXd a = j * j.transpose();
+    a.diagonal().array() += 1e-9 + 1e-2 * error.squaredNorm();
+    VectorXd step = -j.transpose() * a.llt().solve(error);
+    // begin posture
+    // What is left of the motion towards a posture if it must not move the hand
+    const VectorXd wish = 0.2 * (posture - q);
+    step += wish - j.transpose() * a.llt().solve(j * wish);
+    // end
+    q += step * std::min(1.0, 0.5 / step.cwiseAbs().maxCoeff());
+  }
+  const axode::Pose<double> hand = PoseOfHand(model, q);
+  EXPECT_TRUE(IsNear(hand.translation(), position, 1e-8));
+  EXPECT_TRUE(IsNear(hand.linear().col(2), Vector3d(0.0, 0.0, -1.0), 1e-8));
+  // No motion that the task permits brings the arm closer to the posture
+  const MatrixXd free = Eigen::FullPivLU<MatrixXd>(task.jacobian()).kernel();
+  EXPECT_LT((free.transpose() * (posture - q)).norm(), 1e-6);
+}
+
+TEST(InverseKinematicsTest, JointVelocities) {
+  const auto [model, q, unused_v, a] = Arm();
+  axode::Kinematics<0> kinematics(model);
+  axode::FrameMotion<0> hand(model, "hand");
+  kinematics.Update(q);
+  hand.Update(kinematics);
+  const axode::Vector6<double> velocity{{0.1, 0.0, -0.05, 0.0, 0.2, 0.0}};
+  // begin joint_velocities
+  const VectorXd v = hand.jacobian.completeOrthogonalDecomposition().solve(velocity);
+  // end
+  EXPECT_TRUE(IsNear(hand.jacobian * v, velocity, 1e-13));
+  const MatrixXd free = Eigen::FullPivLU<MatrixXd>(hand.jacobian).kernel();
+  EXPECT_LT((free.transpose() * v).norm(), 1e-13);  // the smallest ones
+}
+
+/// Lets an arm with a spring at its hand carry a load of one kilogram. Returns how far the hand
+/// rests above its goal.
+double HeightAboveGoal(bool model_contains_load, double integral_rate) {
+  const auto [arm, home, unused_v, unused_a] = Arm();
+  const Eigen::Index nv = arm.nv();
+  const axode::RobotModel loaded = axode::Attach(
+      arm, arm.FindFrame("hand"),
+      axode::RobotBuilder("load")
+          .AddLink({.name = "load",
+                    .inertia = axode::Inertia::FromCenterOfMass(
+                        1.0, Vector3d::Zero(), Vector3d(1e-3, 1e-3, 1e-3).asDiagonal())})
+          .Build());
+  const axode::RobotModel& model = model_contains_load ? loaded : arm;
+  axode::Kinematics<1> kinematics(model);
+  axode::DynamicMatrices dynamics(model);
+  axode::FrameMotion<1> hand(model, "hand");
+  axode::TrackingTask<1> task(6, nv);
+  axode::TaskDynamics task_dynamics(6, nv, 0.02);
+  axode::DampingDesign damping(6);
+  axode::PdPlus control(6, nv);
+  const axode::Vector6<double> stiffness{{400.0, 400.0, 400.0, 30.0, 30.0, 30.0}};
+  axode::Kinematics<1> real_kinematics(loaded);
+  axode::ForwardDynamics real_robot(loaded);
+
+  const axode::Pose<double> goal = PoseOfHand(arm, home);
+  const double time_step = 1e-3;
+  VectorXd q = home;
+  VectorXd v = VectorXd::Zero(nv);
+  axode::Vector6<double> integral = axode::Vector6<double>::Zero();
+  for (int i = 0; i < 5000; ++i) {
+    kinematics.Update(q, v);
+    dynamics.Update(kinematics);
+    hand.Update(kinematics);
+    const axode::EquationOfMotion<>& equation = dynamics.equation_of_motion();
+    task.Clear();
+    TrackPose(hand, overdot::Constant(goal), task);
+    Check(task_dynamics.Update(equation, task));
+    const VectorXd others = equation.gravity_torques - 0.5 * v;
+    // begin damping
+    damping.Update(task_dynamics.inertia(), stiffness.asDiagonal(), 1.0);  // the damping ratio
+    control.Update(task_dynamics, task, v, stiffness.asDiagonal(), damping.matrix(), others);
+    // end
+    // begin gravity_once
+    // The robot adds the torques of gravity on its own
+    const VectorXd command = control.torques() - equation.gravity_torques;
+    // end
+    VectorXd torques = command + equation.gravity_torques;
+    if (integral_rate > 0.0) {
+      EXPECT_EQ(integral_rate, 2.0);
+      // begin integral
+      // 2.0 per second; with a much larger factor, the hand begins to swing
+      integral += 2.0 * time_step * Value(task.error());
+      torques -= Value(task.jacobian()).transpose() * stiffness.asDiagonal() * integral;
+      // end
+    }
+    real_kinematics.Update(q, v);
+    real_robot.Update(real_kinematics, torques);
+    v += time_step * real_robot.acceleration();
+    loaded.Integrate(q, v, time_step, q);
+  }
+  return (PoseOfHand(arm, q).translation() - goal.translation()).z();
+}
+
+TEST(ControlTest, LoadInTheHand) {
+  EXPECT_NEAR(HeightAboveGoal(false, 0.0), -9.81 / 400.0, 5e-4);
+  EXPECT_NEAR(HeightAboveGoal(false, 2.0), 0.0, 5e-4);
+  EXPECT_NEAR(HeightAboveGoal(true, 0.0), 0.0, 5e-4);
+}
+
+TEST(ControlTest, LargestDamping) {
+  const axode::RobotModel model = Arm().model;
+  axode::Kinematics<1> kinematics(model);
+  axode::DynamicMatrices dynamics(model);
+  kinematics.Update(Arm().q, VectorXd::Zero(7));
+  dynamics.Update(kinematics);
+  const Eigen::SelfAdjointEigenSolver<MatrixXd> inertia(dynamics.equation_of_motion().mass_matrix);
+  const double limit = 2.0 * inertia.eigenvalues().minCoeff() / 1e-3;  // 2 m / T
+  const auto velocity_after_two_seconds = [&](double damping) {
+    VectorXd v = VectorXd::Ones(7);
+    for (int i = 0; i < 2000; ++i) {
+      v -= 1e-3 * damping * dynamics.equation_of_motion().mass_matrix.llt().solve(v);
+    }
+    return v.norm();
+  };
+  EXPECT_LT(velocity_after_two_seconds(0.98 * limit), 1.0);
+  EXPECT_GT(velocity_after_two_seconds(1.02 * limit), 1e6);
+}
+
+TEST(ControlTest, ShortestTurn) {
+  const axode::RobotModel model = axode::ParseUrdf(
+      R"(<robot name="r"> <link name="a"/> <link name="b"/> <joint name="wrist" type="continuous">
+           <parent link="a"/> <child link="b"/> <axis xyz="0 0 1"/> </joint> </robot>)");
+  const VectorXd q = VectorXd::Constant(1, -3.0);
+  const double goal = 3.0;
+  const int i = model.FindJoint("wrist").q_index;
+  // begin shortest_turn
+  const double error = std::remainder(q[i] - goal, 2.0 * std::numbers::pi);
+  // end
+  EXPECT_DOUBLE_EQ(error, 2.0 * std::numbers::pi - 6.0);
+  VectorXd difference(1);
+  model.Difference(VectorXd::Constant(1, goal), q, difference);
+  EXPECT_DOUBLE_EQ(difference[0], -6.0);
+}
+
+}  // namespace

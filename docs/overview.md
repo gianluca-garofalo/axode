@@ -2,6 +2,8 @@
 
 What the parts of Axode contain. Every row of a table is a header, for example
 `#include <axode/spatial/pose.h>`, and its comments explain the details.
+[Questions and answers](questions.md) begins with the task instead, such as inverse kinematics or a load
+in the hand.
 
 ## `spatial`
 

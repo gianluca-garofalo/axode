@@ -66,6 +66,7 @@ Overdot is a small library for numbers that know their time derivatives, for C++
 | Page | Contents |
 |---|---|
 | [Overview](docs/overview.md) | the functions and classes of each part, conventions, common mistakes |
+| [Questions and answers](docs/questions.md) | what people often want to do, and how it is done |
 | [Installation](docs/installation.md) | ROS 2, conda, Debian, Conan, vcpkg, CMake, Zephyr |
 | [Python](docs/python.md) | the package for Python: what is different from C++, and how it is made |
 | [Real-time control](docs/real_time.md) | what to do in a loop that must never be late, also on a microcontroller |

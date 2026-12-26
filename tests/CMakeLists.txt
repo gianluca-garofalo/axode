@@ -39,6 +39,26 @@ add_test(NAME OldOverdot
                  "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}" "-DEigen3_DIR=${Eigen3_DIR}")
 set_tests_properties(OldOverdot PROPERTIES PASS_REGULAR_EXPRESSION "Axode needs Overdot")
 
+# The code of docs/questions.md, with the robots of the examples
+if(AXODE_BUILD_URDF)
+  set(files contacts_test.cc control_test.cc dynamics_test.cc models_test.cc poses_test.cc)
+  list(TRANSFORM files PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/questions/")
+  axode_require_listed("questions/*_test.cc" ${files})
+  add_executable(axode_questions_test ${files})
+  set_target_properties(axode_questions_test PROPERTIES CXX_EXTENSIONS OFF)
+  target_include_directories(
+    axode_questions_test PRIVATE "${PROJECT_SOURCE_DIR}" # for tests/questions/arm.h
+                                 "${PROJECT_SOURCE_DIR}/tests") # and test_support/is_near.h
+  target_link_libraries(axode_questions_test PRIVATE axode::urdf axode::control GTest::gtest_main
+                                                     axode_warnings)
+  axode_limit_memory(axode_questions_test)
+  gtest_discover_tests(
+    axode_questions_test
+    TEST_PREFIX "questions."
+    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/examples/robots"
+    DISCOVERY_TIMEOUT 60)
+endif()
+
 if(AXODE_INSTALL)
   # The examples have to compile and run with the installed library
   set(dir "${PROJECT_BINARY_DIR}/installation_test")

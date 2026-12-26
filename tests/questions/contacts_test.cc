@@ -1,0 +1,270 @@
+// Contacts, closed chains and wheels in docs/questions.md, which shows the code between "begin" and
+// "end".
+#include "test_support/is_near.h"
+
+#include <axode/control/linear_constraints.h>
+#include <axode/control/rolling.h>
+#include <axode/mechanics/constrained_motion.h>
+#include <axode/mechanics/equation_of_motion.h>
+#include <axode/mechanics/status.h>
+#include <axode/mechanics/velocity_change.h>
+#include <axode/robot/dynamic_matrices.h>
+#include <axode/robot/frame_motion.h>
+#include <axode/robot/inertia.h>
+#include <axode/robot/inverse_dynamics.h>
+#include <axode/robot/joint.h>
+#include <axode/robot/kinematics.h>
+#include <axode/robot/model_operations.h>
+#include <axode/robot/robot_builder.h>
+#include <axode/robot/robot_model.h>
+#include <axode/spatial/pose.h>
+#include <axode/urdf/urdf.h>
+#include <overdot/matrix.h>
+#include <overdot/null_space.h>
+
+#include <Eigen/Core>
+#include <Eigen/Dense>
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+namespace {
+
+using Eigen::Matrix2d;
+using Eigen::MatrixXd;
+using Eigen::Vector2d;
+using Eigen::Vector3d;
+using Eigen::VectorXd;
+using overdot::Derivative;
+using overdot::Value;
+using test_support::IsNear;
+
+/// A humanoid robot that stands still with bent knees.
+class StandingRobotTest : public testing::Test {
+ protected:
+  StandingRobotTest() {
+    for (const std::string side : {"left_", "right_"}) {
+      model_.SetJointPosition(side + "hip_pitch", -0.3, q_);
+      model_.SetJointPosition(side + "knee", 0.6, q_);
+      model_.SetJointPosition(side + "ankle_pitch", -0.3, q_);
+    }
+    axode::Kinematics<1> kinematics(model_);
+    kinematics.Update(q_, VectorXd::Zero(model_.nv()));
+    dynamics_.Update(kinematics);
+    left_foot_.Update(kinematics);
+    right_foot_.Update(kinematics);
+  }
+
+  const axode::RobotModel model_ =
+      axode::LoadUrdf("humanoid.urdf", {.root_joint = axode::Joint::Free()});
+  VectorXd q_ = model_.NeutralConfiguration();
+  axode::DynamicMatrices<> dynamics_{model_};
+  axode::FrameMotion<1> left_foot_{model_, "left_foot"};
+  axode::FrameMotion<1> right_foot_{model_, "right_foot"};
+};
+
+TEST_F(StandingRobotTest, TorquesAndContactForces) {
+  const Eigen::Index nv = model_.nv();
+  const axode::EquationOfMotion<>& equation = dynamics_.equation_of_motion();
+  const axode::FrameMotion<1>& left_foot = left_foot_;
+  const axode::FrameMotion<1>& right_foot = right_foot_;
+  // begin standing
+  const Eigen::Index num_motors = nv - 6;  // the first six velocities are those of the free base
+  MatrixXd effect(nv, num_motors + 12);    // of the motors and of the wrenches at both feet
+  effect << MatrixXd::Identity(nv, nv).rightCols(num_motors), Value(left_foot.jacobian).transpose(),
+      Value(right_foot.jacobian).transpose();
+  const VectorXd smallest =
+      effect.completeOrthogonalDecomposition().solve(equation.gravity_torques);
+  const VectorXd torques = smallest.head(num_motors);
+  const VectorXd wrenches = smallest.tail(12);  // [f; n] of the left foot, then of the right one
+  // end
+  EXPECT_TRUE(IsNear(wrenches.segment<3>(0) + wrenches.segment<3>(6),
+                     Vector3d(0.0, 0.0, 9.81 * model_.TotalMass()), 1e-10));
+  // begin forces_of_torques
+  overdot::MatrixX<1> feet(12, nv);
+  feet << left_foot.jacobian, right_foot.jacobian;
+  VectorXd generalized_forces = VectorXd::Zero(nv);  // no motor moves the base
+  generalized_forces.tail(num_motors) = torques;
+  axode::ConstrainedMotion motion(12, nv);
+  motion.Update(equation, VectorXd::Zero(nv), generalized_forces, feet);
+  // motion.acceleration() and motion.constraint_force()
+  // end
+  EXPECT_LT(motion.acceleration().norm(), 1e-9);
+  EXPECT_TRUE(IsNear(motion.constraint_force(), wrenches, 1e-10));
+}
+
+TEST_F(StandingRobotTest, OneFoot) {
+  // begin one_foot
+  const axode::RobotModel robot = axode::LoadUrdf("humanoid.urdf");  // fixed to the world
+  const axode::RobotModel standing = axode::Reroot(robot, robot.FindBody("left_foot").id);
+  // end
+  VectorXd q = standing.NeutralConfiguration();
+  for (const axode::Body& body : standing.bodies()) {
+    if (body.joint.nv() == 0) continue;
+    standing.SetJointPosition(body.joint_name, model_.JointPosition(body.joint_name, q_), q);
+  }
+  axode::InverseDynamics inverse_dynamics(standing);
+  const VectorXd zero = VectorXd::Zero(standing.nv());
+  inverse_dynamics.Update(q, zero, zero);
+
+  // With a free base, the wrench at the foot is one more unknown. The motors have no choice
+  const Eigen::Index nv = model_.nv();
+  MatrixXd effect(nv, nv);
+  effect << MatrixXd::Identity(nv, nv).rightCols(nv - 6), Value(left_foot_.jacobian).transpose();
+  const VectorXd expected =
+      effect.partialPivLu().solve(dynamics_.equation_of_motion().gravity_torques);
+  for (const axode::Body& body : standing.bodies()) {
+    if (body.joint.nv() == 0) continue;
+    EXPECT_NEAR(inverse_dynamics.torques()[body.v_index],
+                expected[model_.FindJoint(body.joint_name).v_index - 6], 1e-10)
+        << body.joint_name;
+  }
+}
+
+TEST(ClosedChainTest, FourBarLinkage) {
+  const auto rod = [](double length, double mass) {
+    const Vector3d moments(1e-4, mass * length * length / 12.0, mass * length * length / 12.0);
+    return axode::Inertia::FromCenterOfMass(mass, {0.5 * length, 0.0, 0.0}, moments.asDiagonal());
+  };
+  const auto at = [](double x) { return axode::Pose<double>(Eigen::Translation3d(x, 0.0, 0.0)); };
+  // begin four_bar
+  const axode::Joint hinge = axode::Joint::Revolute(Vector3d::UnitY());
+  const axode::RobotModel linkage =
+      axode::RobotBuilder("four-bar linkage")
+          .AddLink({.name = "crank", .joint = hinge, .inertia = rod(0.2, 0.5)})
+          .AddLink({.name = "coupler",
+                    .parent = "crank",
+                    .joint = hinge,
+                    .placement = at(0.2),
+                    .inertia = rod(0.5, 1.0)})
+          .AddLink(
+              {.name = "rocker", .joint = hinge, .placement = at(0.5), .inertia = rod(0.4, 0.8)})
+          // The last hinge, where the chain is cut
+          .AddFrame("end of coupler", "coupler", at(0.5))
+          .AddFrame("end of rocker", "rocker", at(0.4))
+          .Build();
+  axode::FrameMotion<1> gap(linkage, "end of coupler", "end of rocker");
+  axode::ConstrainedMotion motion(2, linkage.nv());
+  // end
+  axode::Kinematics<1> kinematics(linkage);
+  axode::DynamicMatrices dynamics(linkage);
+  VectorXd closed = Vector3d(-1.0, 0.5, -1.2);
+  for (int i = 0; i < 20; ++i) {  // Newton's method; the crank stays where it is
+    kinematics.Update(closed, VectorXd::Zero(3));
+    gap.Update(kinematics);
+    Matrix2d jacobian;
+    jacobian << Value(gap.jacobian).block<1, 2>(0, 1), Value(gap.jacobian).block<1, 2>(2, 1);
+    const Vector3d opening = Value(gap.pose).translation();
+    closed.tail<2>() -= jacobian.partialPivLu().solve(Vector2d(opening.x(), opening.z()));
+  }
+
+  // Lets the linkage swing for a second. Returns the change of its energy and the largest gap.
+  const VectorXd torques = VectorXd::Zero(3);
+  const auto swing = [&](double time_step) {
+    VectorXd q = closed;
+    VectorXd v = VectorXd::Zero(3);
+    double first_energy = 0.0;
+    double energy = 0.0;
+    double largest_gap = 0.0;
+    for (int i = 0; i * time_step <= 1.0; ++i) {
+      // begin four_bar_cycle
+      kinematics.Update(q, v);
+      dynamics.Update(kinematics);
+      gap.Update(kinematics);
+      overdot::MatrixX<1> jacobian(2, linkage.nv());  // the end moves neither along x nor along z
+      jacobian << gap.jacobian.row(0), gap.jacobian.row(2);
+      const Eigen::Vector2d opening(Value(gap.pose).translation().x(),
+                                    Value(gap.pose).translation().z());
+      const VectorXd rate = -40.0 * Value(jacobian) * v - 400.0 * opening;  // closes it again
+      motion.Update(dynamics.equation_of_motion(), v, torques, jacobian, rate);
+      v += time_step * motion.acceleration();
+      linkage.Integrate(q, v, time_step, q);
+      // end
+      energy = 0.5 * v.dot(dynamics.equation_of_motion().mass_matrix * v) +
+               Value(dynamics.centroidal().PotentialEnergy());
+      if (i == 0) first_energy = energy;
+      largest_gap = std::max(largest_gap, opening.norm());
+    }
+    return Vector2d(energy - first_energy, largest_gap);
+  };
+  // Both come from the method of Euler, so they shrink with the time step
+  const Vector2d coarse = swing(1e-3);
+  const Vector2d fine = swing(1e-4);
+  EXPECT_LT(coarse[1], 2e-3);
+  EXPECT_LT(fine[1], 2e-4);
+  EXPECT_NEAR(coarse[0] / fine[0], 10.0, 1.5);
+}
+
+TEST(WheelsTest, VehicleWithTwoDrives) {
+  const double radius = 0.1;
+  const auto at = [](double y, double z) {
+    return axode::Pose<double>(Eigen::Translation3d(0.0, y, z));
+  };
+  const axode::Inertia disk = axode::Inertia::FromCenterOfMass(
+      0.7, Vector3d::Zero(), Vector3d(0.00175, 0.0035, 0.00175).asDiagonal());
+  const axode::Inertia body =
+      axode::Inertia::FromCenterOfMass(12.0, {0.0, 0.0, 0.1}, Vector3d(0.2, 0.3, 0.4).asDiagonal());
+  const axode::Joint axle = axode::Joint::Revolute(Vector3d::UnitY());
+  const axode::RobotModel vehicle =
+      axode::RobotBuilder("vehicle")
+          .AddLink({.name = "chassis",
+                    .joint = axode::Joint::Planar(Vector3d::UnitZ()),  // x, y and the heading
+                    .placement = at(0.0, radius),
+                    .inertia = body})
+          .AddLink({.name = "left",
+                    .parent = "chassis",
+                    .joint = axle,
+                    .placement = at(0.25, 0.0),
+                    .inertia = disk})
+          .AddLink({.name = "right",
+                    .parent = "chassis",
+                    .joint = axle,
+                    .placement = at(-0.25, 0.0),
+                    .inertia = disk})
+          .Build();
+  axode::FrameMotion<1> left(vehicle, "left");
+  axode::FrameMotion<1> right(vehicle, "right");
+  axode::LinearConstraints<1> rolling(6, vehicle.nv());
+  axode::Kinematics<1> kinematics(vehicle);
+  const VectorXd q{{0.3, -0.2, 0.8, 1.0, 2.0}};
+  const double speed = 0.7;
+  const double turning = 0.4;
+  const Vector2d expected((speed - 0.25 * turning) / radius, (speed + 0.25 * turning) / radius);
+  VectorXd v(5);
+  v << speed * std::cos(q[2]), speed * std::sin(q[2]), turning, expected;
+  // begin wheel_speeds
+  // In every cycle
+  kinematics.Update(q, v);
+  left.Update(kinematics);
+  right.Update(kinematics);
+  rolling.Clear();
+  Check(RollWheel(left, Vector3d::UnitY(), radius, rolling));
+  Check(RollWheel(right, Vector3d::UnitY(), radius, rolling));
+  // The rates of the wheels for a motion of the chassis: rolling.matrix() * v has to be zero
+  const Vector3d chassis(speed * std::cos(q[2]), speed * std::sin(q[2]), turning);
+  const MatrixXd a = Value(rolling.matrix());
+  const Eigen::Vector2d rates =
+      a.rightCols(2).colPivHouseholderQr().solve(-a.leftCols(3) * chassis);
+  // end
+  EXPECT_TRUE(IsNear(rates, expected, 1e-13));
+
+  // The equation of motion without the forces at the wheels, and the one with them
+  axode::DynamicMatrices dynamics(vehicle);
+  dynamics.Update(kinematics);
+  const auto basis = overdot::NullSpaceBasis(rolling.matrix());
+  axode::VelocityChange change(2, vehicle.nv());
+  change.Update(dynamics.equation_of_motion(), basis);
+  const axode::EquationOfMotion<>& equation = change.equation_of_motion();
+  const VectorXd torques{{0.0, 0.0, 0.0, 0.3, 0.5}};
+  const Vector2d w = Value(basis).transpose() * v;
+  const Vector2d rate_of_w = equation.mass_matrix.llt().solve(
+      Value(basis).transpose() * torques - equation.coriolis_matrix * w - equation.gravity_torques);
+  axode::ConstrainedMotion motion(6, vehicle.nv());
+  motion.Update(dynamics.equation_of_motion(), v, torques, rolling.matrix());
+  EXPECT_TRUE(
+      IsNear(Value(basis) * rate_of_w + Derivative<1>(basis) * w, motion.acceleration(), 1e-12));
+}
+
+}  // namespace
