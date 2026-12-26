@@ -98,6 +98,10 @@ The releases of [Overdot](https://github.com/gianluca-garofalo/overdot/releases)
 [Axode](https://github.com/gianluca-garofalo/axode/releases) contain compiled packages, with which pip needs none
 of these: `pip install <file of Overdot>.whl <file of Axode>.whl`.
 
+Prefer them in an environment of conda. Its own standard library of C++ can be older than the compiler
+of the system, and importing a package that was compiled with it ends with the message
+`GLIBCXX_3.4.31' not found` then. `conda install -c conda-forge libstdcxx-ng` brings a newer one.
+
 ## License
 
 BSD 2-Clause. The package also contains compiled code of
