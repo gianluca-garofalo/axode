@@ -39,8 +39,9 @@ CMAKE_PROJECT_axode_INCLUDE = "python/wheel_dependencies.cmake"
 AXODE_INSTALL = false
 AXODE_PYTHON = true
 
-[tool.scikit-build.metadata.version]
+[[tool.dynamic-metadata]]
 provider = "scikit_build_core.metadata.regex"
+field = "version"
 input = "CMakeLists.txt"
 regex = '\n  VERSION (?P<value>[0-9.]+)\n'
 
