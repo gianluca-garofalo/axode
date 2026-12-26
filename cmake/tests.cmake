@@ -36,6 +36,10 @@ function(axode_add_tests part)
 
   if(ARG_MISUSE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     set(file "${CMAKE_CURRENT_SOURCE_DIR}/tests/${ARG_MISUSE}")
+    separate_arguments(flags NATIVE_COMMAND "${CMAKE_CXX_FLAGS}")
+    if(CMAKE_OSX_SYSROOT)
+      list(APPEND flags -isysroot "${CMAKE_OSX_SYSROOT}")  # the compiler of Xcode needs this folder
+    endif()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
     file(STRINGS "${file}" sections REGEX "^#ifdef ")
     foreach(section IN ITEMS "" ${sections})  # the first one is the rest of the file, without mistakes
@@ -50,7 +54,7 @@ function(axode_add_tests part)
       add_test(
         NAME ${test}
         COMMAND
-          "${CMAKE_CXX_COMPILER}" -std=c++20 -fsyntax-only -D${name}
+          "${CMAKE_CXX_COMPILER}" ${flags} -std=c++20 -fsyntax-only -D${name}
           "-I$<JOIN:$<TARGET_PROPERTY:${target},INCLUDE_DIRECTORIES>,;-I>" "${file}"
         COMMAND_EXPAND_LISTS)
       if(section)
