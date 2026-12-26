@@ -89,9 +89,11 @@ The number in `Kinematics<1>` says how many time derivatives it computes. `Kinem
 the acceleration, `kinematics.Update(q, v, a)`, or the configuration as a function of time,
 `kinematics.Update(path(overdot::Time<2>(t)))`.
 
-In a real arm, the motors behind the gears are often a large part of the inertia. A model does not
-contain them, but you can add them, each multiplied by the square of its gear ratio, to the diagonal of
-the mass matrix in a copy of the `EquationOfMotion`.
+In a real arm, the motors behind the gears are often a large part of the inertia. A controller only needs
+them in the mass matrix: add the inertia of each rotor, multiplied by the square of its gear ratio, to
+the diagonal in a copy of the `EquationOfMotion`. If `ForwardDynamics`, `Linearization` and all others
+have to know about it, describe the rotor as another link, with the same parent, joint and placement as
+the link that it drives. Let it follow this joint, with the gear ratio as `multiplier`.
 
 The joints appear in `q` and `v` in the order of the tree, which need not be the one in which they were
 described. `model.SetJointPosition("elbow", position, q)` writes a position by the name of its joint, and
@@ -193,5 +195,11 @@ recognize:
   estimators often use those of the world. `Joint::Free` shows the conversion.
 - **`Constant` for something that moves.** Then a controller does not anticipate the motion, and an
   obstacle that approaches is avoided too late.
+- **An angle that starts again after a turn.** The coordinate of a hinge counts all turns, so the way from
+  179 to -179 degrees is 358 degrees long. If a joint without limits has a sensor that only knows one
+  turn, let the coordinate continue: `q += std::remainder(angle - q, 2.0 * std::numbers::pi)`.
+- **Steps of Euler for a body that spins.** The velocity of a free base is given along axes that turn with
+  it, so `v += time_step * acceleration` makes a thrown body faster and faster: by 5 % per second if it
+  turns at 10 rad/s and a step takes 1 ms. Use an integrator of higher order.
 - **`Integrate` inside of an integrator of higher order.** It is exact for a constant velocity. Methods
   such as those of Runge and Kutta need `ConfigurationRate` instead.
