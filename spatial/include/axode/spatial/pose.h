@@ -25,6 +25,9 @@ namespace axode {
 /// @endcode
 ///
 /// Like a matrix of Eigen, it is not initialized by default. Start from `Pose<double>::Identity()`.
+///
+/// Its entries are not checked. If a rotation matrix has lost digits, in a file or in a long product
+/// in single precision, `Eigen::Quaterniond(matrix).normalized()` is a rotation again.
 template <typename Scalar>
 using Pose = Eigen::Transform<Scalar, 3, Eigen::Isometry>;
 
@@ -41,6 +44,8 @@ template <typename A, typename B>
 
 /// The point `H_ab * p`, whose coordinates in `b` are `p`. In contrast to the operator, it accepts
 /// different types of numbers for the pose and the point.
+///
+/// For a direction or a velocity, which has no place, use `pose.linear() * v` instead.
 template <typename Scalar, typename Derived>
 [[nodiscard]] auto MapPoint(const Pose<Scalar>& pose, const Eigen::MatrixBase<Derived>& point) {
   EIGEN_STATIC_ASSERT_VECTOR_SPECIFIC_SIZE(Derived, 3);
@@ -77,6 +82,9 @@ template <typename Scalar, typename Derived>
 
 /// The matrix of `MapTwist`: `Adjoint(H) * V == MapTwist(H, V)`. The one of `MapWrench` is
 /// `Adjoint(H.inverse()).transpose()`.
+///
+/// If the twist is uncertain, its covariance `C` in `b` becomes `A * C * A.transpose()` in `a`, for
+/// `A = Adjoint(H)`.
 template <typename Scalar>
 [[nodiscard]] Matrix6<Scalar> Adjoint(const Pose<Scalar>& pose) {
   Matrix6<Scalar> m;

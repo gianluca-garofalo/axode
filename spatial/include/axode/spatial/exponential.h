@@ -33,6 +33,9 @@ template <typename Scalar>
 }  // namespace internal
 
 /// Rotation matrix of a rotation vector: it points along the axis, and its length is the angle.
+///
+/// A frame with the orientation `R` that turns with the constant angular velocity `ω` has the
+/// orientation `Exp(dt * ω) * R` after the time `dt`.
 template <typename Derived>
   requires(Derived::SizeAtCompileTime == 3)
 [[nodiscard]] Eigen::Matrix3<typename Derived::Scalar> Exp(
@@ -43,6 +46,9 @@ template <typename Derived>
 }
 
 /// Rotation vector of a rotation matrix, with an angle between zero and half a turn.
+///
+/// The constant angular velocity that leads from the orientation `R1` to `R2` within the time `dt`
+/// is `Log(R2 * R1.transpose()) / dt`.
 template <typename Derived>
   requires(Derived::SizeAtCompileTime == 9)
 [[nodiscard]] Eigen::Vector3<typename Derived::Scalar> Log(
@@ -57,6 +63,9 @@ template <typename Derived>
 
 /// Pose that is reached from the identity by moving with the constant twist `[v; ω]` for one unit
 /// of time.
+///
+/// A frame with the pose `H` that moves with the constant twist `V` along its own axes has the pose
+/// `H * Exp(dt * V)` after the time `dt`.
 template <typename Derived>
   requires(Derived::SizeAtCompileTime == 6)
 [[nodiscard]] Pose<typename Derived::Scalar> Exp(const Eigen::MatrixBase<Derived>& twist) {
@@ -75,6 +84,9 @@ template <typename Derived>
 
 /// Twist that reaches the pose from the identity in one unit of time, with an angle between zero
 /// and half a turn.
+///
+/// The constant twist along the axes of the moving frame that leads from the pose `H1` to `H2`
+/// within the time `dt` is `Log(H1.inverse() * H2) / dt`.
 template <typename Scalar>
 [[nodiscard]] Vector6<Scalar> Log(const Pose<Scalar>& pose) {
   const Eigen::Vector3<Scalar> phi = Log(pose.linear());

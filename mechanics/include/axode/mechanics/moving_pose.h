@@ -56,6 +56,9 @@ template <int kOrder>
 
 /// The same velocity along the axes of the moving frame, `[Rᵀ ṗ; Rᵀ ω]`. This is the twist `V` in
 /// `Ḣ = H Hat(V)`.
+///
+/// The derivative of `Rᵀ ṗ` is not the acceleration `Rᵀ p̈` of the origin along these axes, because
+/// the axes turn.
 template <int kOrder>
 [[nodiscard]] auto BodyTwist(const Pose<overdot::Number<kOrder>>& pose) {
   const auto velocity = Velocity(pose);

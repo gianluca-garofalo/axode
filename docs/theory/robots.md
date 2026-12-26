@@ -81,7 +81,9 @@ With one stiffness for the position and one for the rotation, a controller that 
 acts like a spring. The logarithm of the pose does not have this property.
 
 **A path** from $H_0$ to $H_1$ is the screw motion $H_0 \exp(s \log(H_0^{-1} H_1))$, where $s$ goes from 0 to 1
-(`Interpolate`). If $s$ has time derivatives, so has the pose.
+(`Interpolate`). If $s$ has time derivatives, so has the pose. A smooth path through several poses $H_i$ is
+$H_0 \exp(x(t))$ with a spline $x(t)$ through the twists $\log(H_0^{-1} H_i)$, as long as all orientations are
+less than half a turn away from the first one.
 
 **The mean** of several rotations $R_i$ with the weights $w_i$, whose sum is one, minimizes
 $\sum w_i \theta_i^2$ for the angles $\theta_i$ between the mean and each of them. The gradient vanishes

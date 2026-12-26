@@ -12,10 +12,14 @@ namespace axode {
 
 /// Pose on the screw motion between two poses, where `progress` is 0 at `from` and 1 at `to`.
 ///
-/// The progress is the only thing that depends on time. If it is a number with time derivatives,
-/// the result is a pose with time derivatives, which can serve as the reference of a controller.
-/// With a constant progress, the function is a low-pass filter for poses that are measured one
-/// after the other: `estimate = Interpolate(estimate, measurement, 0.1)`.
+/// If the progress is a number with time derivatives, the result is a pose with time derivatives,
+/// which can serve as the reference of a controller. The poses may move as well, if both have the
+/// same type of numbers. With a constant progress, the function is a low-pass filter for poses that
+/// are measured one after the other: `estimate = Interpolate(estimate, measurement, 0.1)`.
+///
+/// The frame turns the shorter way. Close to half a turn, tiny changes of the poses can reverse its
+/// direction. The origin moves along a helix. For a straight line, replace the position of the
+/// result by `p0 + (p1 - p0) * progress`.
 template <typename Scalar, typename Progress>
 [[nodiscard]] auto Interpolate(const Pose<Scalar>& from, const Pose<Scalar>& to,
                                const Progress& progress) {

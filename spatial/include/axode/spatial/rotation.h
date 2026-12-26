@@ -3,7 +3,8 @@
 ///
 /// Eigen converts between rotation matrices, unit quaternions, axes with angles and Euler angles.
 /// This file relates their rates of change to the angular velocity `ω`, which is given along the
-/// axes of the frame of reference. Along the axes of the moving frame it is `Rᵀ ω`.
+/// axes of the frame of reference. Along the axes of the moving frame it is `Rᵀ ω`. The rate of
+/// change of the rotation vector `Log(R)` is a different one, unless the axis stays the same.
 #ifndef AXODE_SPATIAL_ROTATION_H_
 #define AXODE_SPATIAL_ROTATION_H_
 
