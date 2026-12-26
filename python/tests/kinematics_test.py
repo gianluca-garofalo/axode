@@ -178,6 +178,23 @@ def test_results_do_not_change_later():
     assert not np.array_equal(dynamics.equation_of_motion.mass_matrix, copies[2])
 
 
+def test_objects_do_not_share_the_arrays_of_the_user():
+    # Elsewhere, an array became read-only because an object kept it instead of a copy:
+    # https://github.com/kevinzakka/mink/pull/199
+    q, pose, jacobian, mass_matrix = np.full(7, 0.5), np.eye(4), np.ones((6, 7)), np.eye(7)
+    kinematics = axode.Kinematics(make_arm(), order=0)
+    kinematics.update(q)
+    frame = axode.MovingFrame(pose, jacobian)
+    equation = axode.EquationOfMotion(mass_matrix, mass_matrix, q)
+    for array in (q, pose, jacobian, mass_matrix):
+        array[...] = 0
+    np.testing.assert_array_equal(kinematics.configuration, np.full(7, 0.5))
+    np.testing.assert_array_equal(frame.pose, np.eye(4))
+    np.testing.assert_array_equal(frame.jacobian, np.ones((6, 7)))
+    np.testing.assert_array_equal(equation.mass_matrix, np.eye(7))
+    np.testing.assert_array_equal(equation.gravity_torques, np.full(7, 0.5))
+
+
 def test_wrong_orders():
     model = make_arm()
     kinematics = axode.Kinematics(model, order=1)
