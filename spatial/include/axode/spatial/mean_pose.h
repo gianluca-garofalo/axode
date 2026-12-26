@@ -10,6 +10,7 @@
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 
+#include <cmath>
 #include <cstddef>
 #include <span>
 
@@ -30,17 +31,21 @@ namespace axode {
   const auto weight = [&](std::size_t i) { return weights.empty() ? 1.0 : weights[i]; };
 
   double total = 0.0;
-  Eigen::Vector3d position = Eigen::Vector3d::Zero();
+  Eigen::Affine3d sum(Eigen::Matrix4d::Zero());
   for (std::size_t i = 0; i < poses.size(); ++i) {
-    internal::Require(weight(i) >= 0.0, "MeanPose: a weight is negative");
+    internal::Require(weight(i) >= 0.0, "MeanPose: a weight is negative or not a number");
     total += weight(i);
-    position += weight(i) * poses[i].translation();
+    sum.matrix() += weight(i) * poses[i].matrix();
   }
   internal::Require(total > 0.0, "MeanPose: all weights are zero");
+  internal::Require(std::isfinite(total), "MeanPose: a weight is infinite");
+
+  // The rotation that is closest to the sum of the matrices is already a good mean. Any of the
+  // poses could be far away from all others, where the iteration would end in another minimum.
+  Eigen::Matrix3d rotation = sum.rotation();
 
   // Gradient descent with a unit step size, which converges within a few steps unless the
   // orientations are far apart
-  Eigen::Matrix3d rotation = poses[0].linear();
   constexpr int kMaxIterations = 100;
   constexpr double kTolerance = 1e-14;
   for (int iteration = 0; iteration < kMaxIterations; ++iteration) {
@@ -53,7 +58,7 @@ namespace axode {
   }
   Pose<double> mean = Pose<double>::Identity();
   mean.linear() = rotation;
-  mean.translation() = position / total;
+  mean.translation() = sum.translation() / total;
   return mean;
 }
 

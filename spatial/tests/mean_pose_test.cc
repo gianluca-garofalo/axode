@@ -7,8 +7,12 @@
 #include <axode/spatial/types.h>
 
 #include <Eigen/Core>
+#include <Eigen/Geometry>
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <limits>
+#include <numbers>
 #include <span>
 #include <stdexcept>
 #include <vector>
@@ -16,7 +20,9 @@
 namespace axode {
 namespace {
 
+using Eigen::AngleAxisd;
 using Eigen::Vector3d;
+using std::numbers::pi;
 using test_support::IsNear;
 using test_support::SomeMatrix;
 using test_support::SomePose;
@@ -54,6 +60,22 @@ TEST(MeanPoseTest, RespectsWeights) {
                      MeanPose(poses, weights).matrix(), 1e-14));
 }
 
+// The iteration once started from the first pose. If this was a wrong measurement, the result could be
+// far away from all others, even if this pose had the weight zero.
+TEST(MeanPoseTest, DoesNotDependOnTheFirstPose) {
+  const Pose<double> center = SomePose(0.0);
+  const auto turned = [&](double angle) {
+    return Pose<double>(center * AngleAxisd(angle, Vector3d(1.0, 2.0, -2.0) / 3.0));
+  };
+  const std::vector<Pose<double>> poses{turned(pi), turned(-0.2), turned(0.4)};
+  const std::vector<Pose<double>> reversed(poses.rbegin(), poses.rend());
+  const Eigen::Matrix4d mean = turned((pi + 0.2) / 3.0).matrix();
+  EXPECT_TRUE(IsNear(MeanPose(poses).matrix(), mean, 1e-14));
+  EXPECT_TRUE(IsNear(MeanPose(reversed).matrix(), mean, 1e-14));
+  const std::vector<double> weights{0.0, 1.0, 1.0};
+  EXPECT_TRUE(IsNear(MeanPose(poses, weights).matrix(), turned(0.1).matrix(), 1e-14));
+}
+
 TEST(MeanPoseTest, RejectsUnsuitableWeights) {
   using Weights = std::vector<double>;
   const std::vector<Pose<double>> poses(2, Pose<double>::Identity());
@@ -61,6 +83,9 @@ TEST(MeanPoseTest, RejectsUnsuitableWeights) {
   EXPECT_THROW((void)MeanPose(poses, Weights{1.0}), std::invalid_argument);
   EXPECT_THROW((void)MeanPose(poses, Weights{0.0, 0.0}), std::invalid_argument);
   EXPECT_THROW((void)MeanPose(poses, Weights{2.0, -1.0}), std::invalid_argument);
+  constexpr double kInfinity = std::numeric_limits<double>::infinity();
+  EXPECT_THROW((void)MeanPose(poses, Weights{1.0, kInfinity}), std::invalid_argument);
+  EXPECT_THROW((void)MeanPose(poses, Weights{1.0, std::nan("")}), std::invalid_argument);
 }
 
 }  // namespace

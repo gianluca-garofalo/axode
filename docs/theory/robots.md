@@ -86,7 +86,8 @@ acts like a spring. The logarithm of the pose does not have this property.
 **The mean** of several rotations $R_i$ with the weights $w_i$, whose sum is one, minimizes
 $\sum w_i \theta_i^2$ for the angles $\theta_i$ between the mean and each of them. The gradient vanishes
 for $\sum w_i \log(R^T R_i) = 0$, and the iteration $R \leftarrow R \exp(\sum w_i \log(R^T R_i))$ leads there
-within a few steps (`MeanPose`) [M02].
+within a few steps (`MeanPose`) [M02]. It starts from the rotation that is closest to the sum
+$\sum w_i R_i$, so that the order of the rotations does not matter.
 
 ## Joints
 
