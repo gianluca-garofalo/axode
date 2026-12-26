@@ -20,12 +20,20 @@ inline void RequireFinite(const Eigen::VectorXd& torques) {
 ///
 /// It is easy to compute the dynamics with the Jacobian of a frame instead of the one of its task,
 /// which has the same size. The last argument is a workspace with the size of the force.
-inline void RequireSameTask(const Eigen::MatrixXd& jacobian_inverse, const Eigen::VectorXd& torques,
+inline void RequireSameTask(const Eigen::MatrixXd& jacobian_inverse,
+                            const Eigen::MatrixXd& jacobian, const Eigen::VectorXd& torques,
                             const Eigen::VectorXd& force, Eigen::VectorXd& effect) {
   RequireFinite(torques);
   effect.noalias() = jacobian_inverse.transpose() * torques;
-  // Rounding errors are much smaller than this tolerance
-  Require((effect - force).norm() <= 1e-2 * force.norm(),
+  effect -= force;
+  // The rows of a task can have different units, so compare the torques of both forces. Rounding
+  // errors are much smaller than this tolerance
+  double squared_difference = 0.0;
+  for (Eigen::Index i = 0; i < jacobian.cols(); ++i) {
+    const double difference = jacobian.col(i).dot(effect);
+    squared_difference += difference * difference;
+  }
+  Require(squared_difference <= 1e-4 * torques.squaredNorm(),
           "the TaskDynamics belong to another Jacobian than the one of the TrackingTask");
 }
 

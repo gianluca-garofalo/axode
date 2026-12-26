@@ -389,6 +389,31 @@ TEST(TrackingControlTest, WorksCloseToASingularity) {
   EXPECT_LT(smallest_distance, 2e-6);
 }
 
+// A comparison of forces, whose entries have different units here, would take these dynamics for those
+// of another task
+TEST(TrackingControlTest, AcceptsRowsWithDifferentUnits) {
+  const Sizes sizes{7, 3};
+  const EquationOfMotion<> equation = SomeEquation<0>(sizes.system);
+  const MatrixXd gain = MatrixXd::Identity(sizes.task, sizes.task);
+  TaskDynamics dynamics(sizes.task, sizes.system, 0.0);  // without a limit
+  PdPlus control(sizes.task, sizes.system);
+  for (int i = 0; i < 100; ++i) {
+    MatrixX<1> jacobian = SomeMatrix(Time<1>(kTime), sizes.task, sizes.system, i);
+    jacobian.row(2) = jacobian.row(0) - 2.0 * jacobian.row(1) + 1e-5 * jacobian.row(2);
+    jacobian.row(i % 3) *= 1e6;  // micrometers instead of meters
+    TrackingTask<1> task(sizes.task, sizes.system);
+    for (Index row = 0; row < sizes.task; ++row) {
+      TrackingRows<1> rows = task.Append(1);
+      rows.jacobian = jacobian.row(row);
+      rows.error = SomeTask<1>(sizes).error().segment(row, 1);
+      rows.reference_velocity.setZero();
+    }
+    ASSERT_TRUE(dynamics.Update(equation, task).ok());
+    EXPECT_NO_THROW(control.Update(dynamics, task, VectorXd::Zero(sizes.system), gain, gain,
+                                   equation.gravity_torques));
+  }
+}
+
 TEST(TrackingControlTest, DoesNotForgetTheMotionsThatTheTaskDoesNotSee) {
   const Sizes sizes{7, 3};
   const TrackingTask<1> task = SomeTask<1>(sizes);

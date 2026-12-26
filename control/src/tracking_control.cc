@@ -65,7 +65,7 @@ void TrackingLaw<kOrder>::ComputeTorques(Vectors& force) {
     for (int i = 0; i <= k; ++i) torques_[k].noalias() += jacobian_[i].transpose() * force[k - i];
   }
   // The velocity is not needed any more
-  RequireSameTask(jacobian_inverse_[0], torques_[0], force[0], velocity_[0]);
+  RequireSameTask(jacobian_inverse_[0], jacobian_[0], torques_[0], force[0], velocity_[0]);
   for (int k = 0; k <= kOrder; ++k) {
     torques_[k] += others_[k];
     RequireFinite(torques_[k]);
