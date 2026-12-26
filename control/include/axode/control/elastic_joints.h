@@ -53,6 +53,22 @@ struct TransmissionParameters {
   Eigen::MatrixXd motor_inertia = {};  ///< `B`
 };
 
+namespace internal {
+
+/// Throws `std::invalid_argument` if a function would write its result into a vector that it still
+/// has to read. A formula that contains the result is not recognized.
+template <typename Derived, typename Result>
+void RequireOtherResult(const Eigen::MatrixBase<Derived>& argument, const Result& result,
+                        const char* message) {
+  if constexpr ((Derived::Flags & Eigen::DirectAccessBit) != 0) {
+    const void* const read = argument.derived().data();
+    const void* const written = result.data();
+    Require(result.size() == 0 || read != written, message);
+  }
+}
+
+}  // namespace internal
+
 /// The springs and dampers between the motors of a system and its joints.
 ///
 /// @code
@@ -60,9 +76,10 @@ struct TransmissionParameters {
 /// @endcode
 ///
 /// An object never changes, so several threads can share it. The functions write into their last
-/// argument, which has to have the right size. They do not allocate memory, so they can be used in
-/// a real-time loop. The type of the last argument says how many time derivatives are needed: none
-/// for `Eigen::VectorXd`, and two for `overdot::VectorX<2>`.
+/// argument, which has to have the right size and cannot take the place of another argument. They do
+/// not allocate memory, so they can be used in a real-time loop. The type of the last argument says
+/// how many time derivatives are needed: none for `Eigen::VectorXd`, and two for
+/// `overdot::VectorX<2>`.
 class ElasticTransmission {
  public:
   /// Throws `std::invalid_argument` if the matrices have different sizes, or if the stiffness is
@@ -96,6 +113,9 @@ class ElasticTransmission {
     internal::RequireSize(joint_positions, size(), "SpringTorques: the vector of joint positions");
     internal::RequireSize(motor_positions, size(), "SpringTorques: the vector of motor positions");
     internal::RequireSize(result, size(), "SpringTorques: the result");
+    constexpr const char* kSame = "SpringTorques: the result cannot replace the positions";
+    internal::RequireOtherResult(joint_positions, result, kSame);
+    internal::RequireOtherResult(motor_positions, result, kSame);
     const auto& motors = internal::Evaluate(motor_positions);
     const auto& joints = internal::Evaluate(joint_positions);
     const auto deflection = motors - joints;
@@ -142,6 +162,8 @@ class ElasticTransmission {
     internal::RequireSize(joint_positions, size(), "MotorPositions: the vector of joint positions");
     internal::RequireSize(spring_torques, size(), "MotorPositions: the vector of spring torques");
     internal::RequireSize(result, size(), "MotorPositions: the result");
+    internal::RequireOtherResult(spring_torques, result,
+                                 "MotorPositions: the result cannot replace the spring torques");
     const auto& joints = internal::Evaluate(joint_positions);
     const auto& torques = internal::Evaluate(spring_torques);
     for (Eigen::Index i = 0; i < size(); ++i) {
@@ -239,8 +261,9 @@ struct ElasticEnergyGains {
 /// If the springs have no damping, `½ (k H̃² + (r - r₀)ᵀ K_r (r - r₀) + ṙᵀ B ṙ)` decreases at the
 /// rate `ṙᵀ D_r ṙ`.
 ///
-/// The arguments are `τ`, `H̃`, `g(q̄)`, `r - r₀` and `ṙ`; see `ElasticTransmission`. This does not
-/// allocate memory, so it can be used in a real-time loop.
+/// The arguments are `τ`, `H̃`, `g(q̄)`, `r - r₀` and `ṙ`; see `ElasticTransmission`. The result
+/// cannot take the place of the last two. This does not allocate memory, so it can be used in a
+/// real-time loop.
 template <typename Torques, typename Gravity, typename Error, typename Velocity>
 void ControlElasticEnergy(const Eigen::MatrixBase<Torques>& spring_torques, double energy_error,
                           const Eigen::MatrixBase<Gravity>& gravity_at_rest,
@@ -254,6 +277,10 @@ void ControlElasticEnergy(const Eigen::MatrixBase<Torques>& spring_torques, doub
   internal::RequireSize(motor_velocity, size, "ControlElasticEnergy: the velocity of the motors");
   internal::RequireSize(gains.stiffness, size, size, "ElasticEnergyGains: the stiffness");
   internal::RequireSize(gains.damping, size, size, "ElasticEnergyGains: the damping");
+  constexpr const char* kSame =
+      "ControlElasticEnergy: the result cannot replace the error or the velocity of the motors";
+  internal::RequireOtherResult(motor_error, result, kSame);
+  internal::RequireOtherResult(motor_velocity, result, kSame);
   const auto& torques = internal::Evaluate(spring_torques);
   const auto& gravity = internal::Evaluate(gravity_at_rest);
   const auto& error = internal::Evaluate(motor_error);

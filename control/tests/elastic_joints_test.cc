@@ -270,5 +270,18 @@ TEST(ElasticJointsTest, RejectWrongArguments) {
                std::invalid_argument);
 }
 
+// The first entry of the result would replace one that the second needs, which gave wrong torques
+TEST(ElasticJointsTest, TheResultCannotReplaceAnArgument) {
+  const ElasticTransmission transmission = TransmissionWithoutDamping();
+  const VectorXd x = VectorXd::Zero(kSize);
+  VectorXd same = x;
+  EXPECT_THROW(transmission.SpringTorques(same, x, same), std::invalid_argument);
+  EXPECT_THROW(transmission.SpringTorques(x, same, same), std::invalid_argument);
+  EXPECT_THROW(transmission.MotorPositions(x, same, same), std::invalid_argument);
+  const MatrixXd k = MatrixXd::Identity(kSize, kSize);
+  EXPECT_THROW(ControlElasticEnergy(x, 1.0, x, same, x, {k, k, 1.0}, same), std::invalid_argument);
+  EXPECT_THROW(ControlElasticEnergy(x, 1.0, x, x, same, {k, k, 1.0}, same), std::invalid_argument);
+}
+
 }  // namespace
 }  // namespace axode
