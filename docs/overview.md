@@ -98,7 +98,8 @@ have to know about it, describe the rotor as another link, with the same parent,
 the link that it drives. Let it follow this joint, with the gear ratio as `multiplier`.
 
 The joints appear in `q` and `v` in the order of the tree, which need not be the one in which they were
-described. `model.SetJointPosition("elbow", position, q)` writes a position by the name of its joint, and
+described: one branch after the other, and the branches of a link in the order of their description.
+`model.SetJointPosition("elbow", position, q)` writes a position by the name of its joint, and
 `model.FindJoint("elbow").q_index` says where it is. If a robot has spherical or free joints, `q` has more
 entries than `v`, because their orientation is a quaternion. `joint.h` explains both. A joint that follows
 another one, like the second finger of many grippers, has no entry of its own. `JointPosition`,
@@ -109,6 +110,9 @@ another one, like the second finger of many grippers, has no entry of its own. `
 | Header | Contents |
 |---|---|
 | `urdf.h` | `LoadUrdf`, `ParseUrdf`: a `RobotModel` from a file or a text; `UrdfOptions` |
+
+Shapes, materials, transmissions, and the damping and friction of joints are ignored. A xacro file has to
+be processed first.
 
 This is the only part that needs another library besides Eigen. The option
 `-DAXODE_BUILD_URDF=OFF` leaves it out.
