@@ -176,3 +176,7 @@ is the same. If a program needs one of the options, compile Axode with it as wel
 - ROS 2: `colcon build --cmake-args -DCMAKE_CXX_FLAGS=-march=native`
 - Conan: `conan install` as above, with `-c 'tools.build:cxxflags=["-march=native"]'`
 - conda and vcpkg: let the project download Axode, see [CMake](#cmake)
+
+Do not use `-ffast-math` or `-Ofast` without `-fno-finite-math-only` behind it. The compiler would assume
+that no number is infinite or NaN. But limits that do not exist are infinite, so that `LimitMotion`, for
+example, makes constraints that no velocity satisfies.
