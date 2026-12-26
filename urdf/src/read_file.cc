@@ -7,6 +7,7 @@
 #include <ios>
 #include <sstream>
 #include <string>
+#include <system_error>
 
 namespace axode {
 
@@ -14,7 +15,10 @@ namespace axode {
 // that a program for a microcontroller, which only uses `ParseUrdf`, does without them.
 std::string internal::ReadFile(const std::filesystem::path& file) {
   std::ostringstream text;
-  if (!(text << std::ifstream(file, std::ios::binary).rdbuf())) {
+  std::error_code error;
+  // For `<<`, it is also a failure if there is nothing to read
+  if (!(text << std::ifstream(file, std::ios::binary).rdbuf()) &&
+      std::filesystem::file_size(file, error) != 0) {
     Throw<ModelError>("the file '" + file.string() + "' cannot be read");
   }
   return text.str();

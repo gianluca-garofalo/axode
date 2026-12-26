@@ -241,7 +241,9 @@ TEST(UrdfTest, MessagesSayWhatIsWrongAndWhere) {
   EXPECT_EQ(MessageForJoint("revolute", R"(<limit lower="1" upper="-1"/>)"),
             "URDF, line 4: <limit> has a lower limit above the upper one");
   EXPECT_EQ(MessageForJoint("revolute", R"(<limit effort="-1"/>)"),
-            "URDF, line 4: <limit> must not be negative");
+            "URDF, line 4: <limit> has a negative 'effort'");
+  EXPECT_EQ(MessageForJoint("revolute", R"(<limit effort="1" velocity="-1"/>)"),
+            "URDF, line 4: <limit> has a negative 'velocity'");
 
   EXPECT_EQ(MessageFor(R"(<link name="a"> <inertial> <mass value="1"/> </inertial> </link>)"),
             "URDF, line 2: <inertial> needs <mass> and <inertia>");
@@ -358,7 +360,9 @@ TEST(UrdfTest, LinksHaveToFormATree) {
     return R"(<joint name=")" + name + R"(" type="fixed"> <parent link=")" + parent +
            R"("/> <child link=")" + child + "\"/> </joint>\n";
   };
-  EXPECT_EQ(MessageFor(""), "URDF, line 1: <robot> 'r' has no root link");
+  EXPECT_EQ(
+      MessageFor("<xacro:macro name=\"arm\"> <link name=\"a\"/> </xacro:macro>"),
+      "URDF, line 1: <robot> 'r' has no <link>; if this is a xacro file, convert it to URDF first");
   EXPECT_EQ(MessageFor("<link name=\"a\"/>\n<link name=\"a\"/>"),
             "URDF, line 3: <link> 'a' exists more than once");
   EXPECT_EQ(MessageFor(kLinks + joint("j", "a", "b")),
@@ -369,8 +373,12 @@ TEST(UrdfTest, LinksHaveToFormATree) {
             "URDF, line 6: <joint> 'j' is the second joint that moves the link 'b'");
   EXPECT_EQ(MessageFor(kLinks + joint("j", "a", "x")),
             "URDF, line 5: <child> refers to the unknown link 'x'");
-  EXPECT_EQ(MessageFor(kLinks + joint("i", "a", "b") + joint("j", "b", "c") + joint("k", "c", "a")),
-            "URDF, line 1: <robot> 'r' has no root link");
+  EXPECT_EQ(
+      MessageFor(kLinks + joint("j", "world", "a")),
+      "URDF, line 5: <parent> refers to the unknown link 'world'; add <link name=\"world\"/>");
+  EXPECT_EQ(
+      MessageFor(kLinks + joint("i", "a", "b") + joint("j", "b", "c") + joint("k", "c", "a")),
+      "URDF, line 1: <robot> 'r' has no root link, because every link is the child of a joint");
   EXPECT_EQ(MessageFor(kLinks + joint("i", "b", "c") + joint("j", "c", "b")),
             "URDF, line 1: <robot> 'r' is not valid: link 'c' is not connected to the world, "
             "because some links form a loop");
@@ -437,10 +445,14 @@ TEST(UrdfTest, CanInsistOnPhysicalInertias) {
             "none");  // it has no mass
 }
 
+// The name of a file, not its text: https://github.com/ros/robot_state_publisher/issues/155
 TEST(UrdfTest, OtherTextsAreRejected) {
-  for (const char* text : {"", "robot", "<robot>", "<sdf/>", "<?xml version=\"1.0\"?>"}) {
+  for (const char* text : {" ", "<robot>", "<sdf/>", "<?xml version=\"1.0\"?>"}) {
     EXPECT_THROW((void)ParseUrdf(text), ModelError) << text;
   }
+  EXPECT_EQ(MessageOf([] { (void)ParseUrdf(""); }), "URDF, line 1: the text is empty");
+  EXPECT_EQ(MessageOf([] { (void)ParseUrdf("arm.urdf"); }),
+            "URDF, line 1: the text is no XML, but maybe the name of a file");
 }
 
 // --- Files --------------------------------------------------------------------------------------
@@ -467,6 +479,13 @@ TEST_F(UrdfFileTest, IsNamedInMessages) {
   EXPECT_EQ(MessageOf([] { (void)LoadUrdf("/no/such/file"); }),
             "the file '/no/such/file' cannot be read");
   EXPECT_EQ(MessageOf([] { (void)LoadUrdf("/"); }), "the file '/' cannot be read");
+}
+
+// What is left if the program xacro fails: `xacro arm.xacro > arm.urdf`
+TEST_F(UrdfFileTest, CanBeEmpty) {
+  Write("");
+  EXPECT_EQ(MessageOf([&] { (void)LoadUrdf(path_); }),
+            path_.string() + ", line 1: the text is empty");
 }
 
 }  // namespace

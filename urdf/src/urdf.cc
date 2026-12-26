@@ -274,9 +274,13 @@ DofLimits ReadLimits(const XMLElement& joint, const std::string& type) {
     limits.upper = is_optional ? ReadNumberOr(0.0, *limit, "upper") : ReadNumber(*limit, "upper");
     if (limits.lower > limits.upper) Fail(*limit, "has a lower limit above the upper one");
   }
-  limits.velocity = ReadNumberOr(DofLimits::kNone, *limit, "velocity");
-  limits.effort = ReadNumberOr(DofLimits::kNone, *limit, "effort");
-  if (limits.velocity < 0.0 || limits.effort < 0.0) Fail(*limit, "must not be negative");
+  const auto read_size = [limit](const char* attribute) {
+    const double size = ReadNumberOr(DofLimits::kNone, *limit, attribute);
+    if (size < 0.0) Fail(*limit, std::string("has a negative '") + attribute + "'");
+    return size;
+  };
+  limits.velocity = read_size("velocity");
+  limits.effort = read_size("effort");
   return limits;
 }
 
@@ -318,7 +322,10 @@ class UrdfReader {
     if (node == nullptr) Fail(joint, std::string("needs <") + role + ">");
     CheckSpelling(*node, {}, {"link"});
     const std::string name = ReadText(*node, "link");
-    if (!link_elements_.contains(name)) Fail(*node, "refers to the unknown link '" + name + "'");
+    if (!link_elements_.contains(name)) {
+      Fail(*node, "refers to the unknown link '" + name + "'" +
+                      (name == kWorldName ? "; add <link name=\"world\"/>" : ""));
+    }
     return name;
   }
 
@@ -359,6 +366,9 @@ class UrdfReader {
 
   /// The root is the only link that is not moved by a joint of the file.
   void AddRoot() {
+    if (link_elements_.empty()) {
+      Fail(robot_, "has no <link>; if this is a xacro file, convert it to URDF first");
+    }
     std::string root;
     for (const XMLElement* const link : ChildrenOf(robot_, "link")) {
       const std::string name = ReadText(*link, "name");
@@ -366,7 +376,9 @@ class UrdfReader {
       if (!root.empty()) Fail(*link, "is not connected to the root link '" + root + "'");
       root = name;
     }
-    if (root.empty()) Fail(robot_, "has no root link");
+    if (root.empty()) {
+      Fail(robot_, "has no root link, because every link is the child of a joint");
+    }
     if (root == kWorldName) {
       if (options_.root_joint.nv() > 0) {
         Fail(robot_, "is fixed to the world, which contradicts UrdfOptions::root_joint");
@@ -411,6 +423,10 @@ class UrdfReader {
 
 RobotModel internal::ReadUrdf(std::string_view xml, std::string source,
                               const UrdfOptions& options) {
+  if (xml.find('<') == std::string_view::npos) {
+    Throw<ModelError>(source + ", line 1: the text is " +
+                      (xml.empty() ? "empty" : "no XML, but maybe the name of a file"));
+  }
   tinyxml2::XMLDocument document;
   document.SetUserData(&source);
   if (document.Parse(xml.data(), xml.size()) != tinyxml2::XML_SUCCESS) {
