@@ -62,6 +62,7 @@ noticed at once. The compiler of Visual Studio also needs the options `/std:c++2
 | Option | Effect |
 |---|---|
 | `-DAXODE_BUILD_URDF=OFF` | leaves out the import of URDF files, which needs TinyXML-2 |
+| `-DBUILD_SHARED_LIBS=ON` | makes shared libraries |
 | `-DFETCHCONTENT_SOURCE_DIR_OVERDOT=<folder>` | takes Overdot from this folder and downloads nothing |
 | `-DAXODE_INSTALL=ON` | installs Axode together with a project that contains it. If this project adds Overdot by itself, it also needs `-DOVERDOT_INSTALL=ON` |
 

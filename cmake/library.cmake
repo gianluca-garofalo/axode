@@ -40,6 +40,17 @@ function(axode_add_library part)
     set_target_properties(
       ${target} PROPERTIES CXX_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ${can_be_shared}
                            VERSION ${PROJECT_VERSION} SOVERSION ${PROJECT_VERSION})
+    get_target_property(type ${target} TYPE)
+    if(type STREQUAL SHARED_LIBRARY)
+      # The code does not mark what programs may use, so they can use everything
+      set_target_properties(${target} PROPERTIES CXX_VISIBILITY_PRESET default
+                                                 WINDOWS_EXPORT_ALL_SYMBOLS ON)
+      # The libraries find each other in the folder where they are installed, wherever that is
+      if(NOT DEFINED CMAKE_INSTALL_RPATH)
+        set_target_properties(
+          ${target} PROPERTIES INSTALL_RPATH "$<IF:$<BOOL:${APPLE}>,@loader_path,$ORIGIN>")
+      endif()
+    endif()
   else()
     set(scope INTERFACE)
     add_library(${target} INTERFACE)
@@ -65,8 +76,6 @@ function(axode_add_library part)
     include(GNUInstallDirs)
     install(
       TARGETS ${target}
-  # Otherwise, MSVC does not know the Greek letters in comments and can miss the end of a line
-  target_compile_options(${target} ${scope} "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>")
       EXPORT axode-${part}-targets
       ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT axode
       LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT axode NAMELINK_COMPONENT axode
