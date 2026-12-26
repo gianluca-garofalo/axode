@@ -57,6 +57,13 @@ TEST(DampingDesignTest, OfASingleMass) {
   EXPECT_NEAR(design.matrix()(0, 0), std::sqrt(2.0 * 18.0), 1e-13);
 }
 
+TEST(DampingDesignTest, OfATaskWithoutRows) {
+  const MatrixXd empty(0, 0);
+  DampingDesign design(0);
+  design.Update(empty, empty, 0.5);
+  EXPECT_EQ(design.matrix().size(), 0);
+}
+
 TEST(DampingDesignTest, AcceptsDiagonalStiffnessesAndNumbersWithDerivatives) {
   const Eigen::VectorXd stiffness = Eigen::VectorXd::LinSpaced(kSize, 1.0, 50.0);
   const overdot::MatrixX<2> inertia = SomeMassMatrix(overdot::Time<2>(0.0), kSize, 1);

@@ -5,6 +5,8 @@
 #include <Eigen/Core>
 #include <Eigen/Eigenvalues>
 
+#include <algorithm>
+
 namespace axode {
 
 using Eigen::Index;
@@ -16,15 +18,16 @@ DampingDesign::DampingDesign(Index rows, Private /*unused*/)
       stiffness_(rows, rows),
       damping_(MatrixXd::Zero(rows, rows)),
       decomposition_(rows),
-      tridiagonal_(MatrixXd::Identity(rows, rows).eval()),
-      modes_(MatrixXd::Identity(rows, rows).eval()),
+      tridiagonal_(std::max<Index>(rows, 1)),
+      modes_(std::max<Index>(rows, 1)),
       transformation_(rows, rows),
       scaled_(rows, rows),
       diagonal_(rows),
-      subdiagonal_(rows - 1),
+      subdiagonal_(std::max<Index>(rows - 1, 0)),
       workspace_(rows) {}
 
 void DampingDesign::Compute(double damping_ratio) {
+  if (rows() == 0) return;  // Eigen cannot decompose a matrix without rows
   internal::Require(overdot::IsSymmetric(inertia_) && overdot::IsSymmetric(stiffness_),
                     "DampingDesign: a matrix is not symmetric or contains NaN");
   internal::Require(decomposition_.Compute(inertia_),
