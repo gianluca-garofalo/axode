@@ -86,7 +86,13 @@ class TaskDynamics {
   /// does not depend on units, and it is up to date even if the update has failed.
   ///
   /// This is the smallest singular value of `J M^(-1/2)` after giving every row the length one. A
-  /// task needs torques that grow with its inverse.
+  /// task needs torques that grow with its inverse. The number is an estimate that is never too
+  /// small. It is usually a few percent too large, and rarely more than twice as large.
+  ///
+  /// Because rows may have different units, it does not notice that a single row becomes short,
+  /// unless only rounding errors are left of it. This happens if an arm is stretched out along one
+  /// of the axes of the task. The entry of this row on the diagonal of `inertia` becomes huge then,
+  /// so check it as well if your task can get there.
   [[nodiscard]] double distance_to_singularity() const { return distance_to_singularity_; }
   /// What the last update returned. It is a failure if there was none.
   [[nodiscard]] const Status& status() const { return status_; }

@@ -12,6 +12,19 @@ namespace axode {
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
 
+namespace {
+
+// Whether a row of the Jacobian is so much shorter than the longest one that rounding errors are all
+// that is left of it. The factorization cannot tell, because every row may have another unit. The
+// squares of the lengths are the diagonal of J M⁻¹ Jᵀ.
+bool HasVanishingRow(const MatrixXd& a) {
+  constexpr double kTolerance = 1e-10;
+  if (a.size() == 0) return false;
+  return a.diagonal().minCoeff() < kTolerance * kTolerance * a.diagonal().maxCoeff();
+}
+
+}  // namespace
+
 template <int kOrder>
 TaskDynamics<kOrder>::TaskDynamics(Eigen::Index rows, Eigen::Index nv,
                                    double min_distance_to_singularity)
@@ -49,9 +62,11 @@ Status TaskDynamics<kOrder>::Compute() {
   x_[0] = jt[0];
   mass_.SolveLower(x_[0]);
   a_[0].noalias() = x_[0].transpose() * x_[0];
-  const bool has_independent_rows = mobility_.Compute(a_[0]);
+  const bool has_vanishing_row = HasVanishingRow(a_[0]);
+  const bool has_independent_rows = mobility_.Compute(a_[0]) && !has_vanishing_row;
   // It is NaN if the Jacobian contains NaN
-  distance_to_singularity_ = std::sqrt(mobility_.smallest_scaled_eigenvalue());
+  distance_to_singularity_ =
+      has_vanishing_row ? 0.0 : std::sqrt(mobility_.smallest_scaled_eigenvalue());
   if (!has_independent_rows || distance_to_singularity_ < min_distance_to_singularity_) {
     status_ = Status(
         "TaskDynamics: the rows of the Jacobian are not independent enough, as in and next to "

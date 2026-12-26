@@ -159,6 +159,24 @@ TEST(TaskDynamicsTest, NamesTheProblemOfSingularConfigurations) {
   }
 }
 
+// Many arms are stretched out along an axis of the world in their zero configuration. Only rounding
+// errors are left of one row then, for example because the cosine of pi / 2 is 6e-17.
+TEST(TaskDynamicsTest, RejectsRowsThatConsistOfRoundingErrors) {
+  const EquationOfMotion equation = SomeEquation<0>(kSize);
+  const MatrixX<1> regular = SomeMatrix(Time<1>(kTime), kTask, kSize, 5);
+  for (const double min_distance : {0.0, 1e-6}) {
+    TaskDynamics dynamics(kTask, kSize, min_distance);
+    MatrixX<1> j = regular;
+    j.row(1) *= 1e-16;
+    EXPECT_FALSE(dynamics.Update(equation, j).ok());
+    EXPECT_EQ(dynamics.distance_to_singularity(), 0.0);
+    // Short rows can have another reason, such as their units
+    j = regular;
+    j.row(1) *= 1e-6;
+    EXPECT_TRUE(dynamics.Update(equation, j).ok());
+  }
+}
+
 TEST(TaskDynamicsTest, KeepsItsResultsIfItFails) {
   TaskDynamics<1> dynamics = SomeTask<1>();
   const TaskDynamics<1> expected = dynamics;

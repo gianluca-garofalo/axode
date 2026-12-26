@@ -380,7 +380,13 @@ tasks become control laws for joints.)")
           "one. It does not depend on units, and it is up to date even if the update has "
           "failed.\n\n"
           "This is the smallest singular value of ``J @ inv(sqrt(M))`` after giving every row the "
-          "length one. A task needs torques that grow with its inverse.")
+          "length one. A task needs torques that grow with its inverse. The number is an estimate "
+          "that is never too small. It is usually a few percent too large, and rarely more than "
+          "twice as large.\n\n"
+          "Because rows may have different units, it does not notice that a single row becomes "
+          "short, unless only rounding errors are left of it. This happens if an arm is stretched "
+          "out along one of the axes of the task. The entry of this row on the diagonal of "
+          "``inertia`` becomes huge then, so check it as well if your task can get there.")
       .def_prop_ro("inertia",
                    [](const AnyTaskDynamics& self) {
                      return self.Visit([](const auto& x, auto) { return ReadOnly(x.inertia()); });
