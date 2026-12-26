@@ -23,7 +23,7 @@ In Python, the names are the same in small letters. What already begins with a s
 ### Does Axode run on my computer?
 
 It runs on Linux with a compiler for C++20, such as GCC 11, Clang 16 or a newer one, on processors of the
-types x86-64 and 64-bit ARM. It has not been tried on Windows or macOS yet.
+types x86-64 and 64-bit ARM. For Windows and macOS, it was only compiled so far.
 [installation.md](installation.md) shows the ways for CMake, ROS 2, conda, Debian, Conan, vcpkg and Zephyr.
 For Python, there are compiled packages, see
 [the README of the package](../python/README.md#installation).
