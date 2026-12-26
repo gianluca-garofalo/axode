@@ -209,5 +209,7 @@ recognize:
 - **Steps of Euler for a body that spins.** The velocity of a free base is given along axes that turn with
   it, so `v += time_step * acceleration` makes a thrown body faster and faster: by 5 % per second if it
   turns at 10 rad/s and a step takes 1 ms. Use an integrator of higher order.
+- **The option `-ffast-math`.** It removes the checks for NaN, so a broken measurement can lead to
+  torques that look right.
 - **`Integrate` inside of an integrator of higher order.** It is exact for a constant velocity. Methods
   such as those of Runge and Kutta need `ConfigurationRate` instead.
