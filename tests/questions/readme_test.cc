@@ -39,6 +39,7 @@ TEST(ReadmeTest, HandFollowsAMovingPose) {
   const VectorXd joint_damping = VectorXd::Constant(7, 0.5);
   VectorXd others;
   VectorXd sent_torques;
+  // NOLINTNEXTLINE(readability-identifier-naming): in README.md, it is a function
   const auto SendToMotors = [&](const VectorXd& torques) { sent_torques = torques; };
   // begin readme
   const axode::RobotModel model = axode::LoadUrdf("arm.urdf");
