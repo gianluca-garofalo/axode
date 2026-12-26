@@ -102,6 +102,11 @@ std::set_terminate([] {
 Compile Axode and the program with the same setting. Otherwise, it is not certain that a
 mistake leads to an exception in those parts of the program that could catch it.
 
+Without exceptions, GCC 10 to 14 also need the option `-fno-allocation-dce`. Otherwise,
+[Eigen 5.0 and older](https://gitlab.com/libeigen/eigen/-/merge_requests/3792) do not notice when
+there is no memory left for a matrix, and the program writes to the address 0. The modules for Zephyr
+add this option.
+
 ## Several threads
 
 An object such as `Kinematics` belongs to one thread. A `RobotModel` never changes, so all threads can
