@@ -9,6 +9,14 @@ namespace axode {
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
 
+namespace {
+
+// The reciprocal of the largest inertia, in kg or kg m^2, that a constraint can feel. If it feels
+// more than that, only rounding errors are left of its row of the Jacobian.
+constexpr double kNoEffect = 1e-20;
+
+}  // namespace
+
 ConstrainedMotion::ConstrainedMotion(Eigen::Index rows, Eigen::Index nv, double relative_tolerance)
     : relative_tolerance_(relative_tolerance),
       equation_(nv),
@@ -34,6 +42,9 @@ void ConstrainedMotion::Compute() {
   if (target_.size() > 0) {
     target_.noalias() -= jacobian_transposed_[1].transpose() * velocity_;
     mass_.SolveLower(jt);  // so that J v̇ = jtᵀ z
+    for (auto constraint : jt.colwise()) {
+      if (constraint.squaredNorm() < kNoEffect) constraint.setZero();
+    }
     target_.noalias() -= jt.transpose() * z;
     constraints_.Compute(jt, relative_tolerance_);
     constraints_.Solve(target_, correction_, force_);

@@ -119,19 +119,27 @@ TEST_F(ConstrainedMotionTest, FindsACompromiseBetweenContradictions) {
   EXPECT_TRUE(IsNear(RateOf(twice, motion.acceleration()), VectorXd::Constant(2, 2.0), 1e-11));
 }
 
-// More constraints than velocities, and none that has an effect
-TEST_F(ConstrainedMotionTest, AnyNumberOfConstraints) {
+TEST_F(ConstrainedMotionTest, AcceptsMoreConstraintsThanVelocities) {
   const MatrixX<1> many = SomeMatrix(Time<1>(kTime), kSize + 3, kSize, 5);
-  ConstrainedMotion blocked(kSize + 3, kSize);
-  blocked.Update(equation_, VectorXd::Zero(kSize), torques_, many);
-  EXPECT_TRUE(IsNear(blocked.acceleration(), VectorXd::Zero(kSize), 1e-11));
+  ConstrainedMotion motion(kSize + 3, kSize);
+  motion.Update(equation_, VectorXd::Zero(kSize), torques_, many);
+  EXPECT_TRUE(IsNear(motion.acceleration(), VectorXd::Zero(kSize), 1e-11));
+}
 
-  ConstrainedMotion free(2, kSize);
-  free.Update(equation_, velocity_, torques_, MatrixX<1>::Zero(2, kSize));
-  EXPECT_EQ(free.constraint_force(), VectorXd::Zero(2));
+// Only rounding errors are left of the Jacobian if the points of contact lie on the axis of the joint
+// that moves them. Led to huge speeds elsewhere: https://github.com/dartsim/dart/pull/3707
+TEST_F(ConstrainedMotionTest, IgnoresConstraintsThatItCannotViolate) {
   ConstrainedMotion expected(0, kSize);
   expected.Update(equation_, velocity_, torques_);
-  EXPECT_TRUE(IsNear(free.acceleration(), expected.acceleration(), 1e-14));
+  ConstrainedMotion motion(2, kSize);
+  for (const double scale : {0.0, 1e-17}) {
+    motion.Update(equation_, velocity_, torques_, scale * jacobian_);
+    EXPECT_TRUE(IsNear(motion.acceleration(), expected.acceleration(), 1e-14));
+    EXPECT_EQ(motion.constraint_force(), VectorXd::Zero(2));
+  }
+  // Short rows can have another reason, such as their units
+  motion.Update(equation_, velocity_, torques_, 1e-6 * jacobian_);
+  EXPECT_TRUE(IsNear(RateOf(jacobian_, motion.acceleration()), VectorXd::Zero(2), 1e-11));
 }
 
 // Comparisons with NaN are false, so a solver can take such a constraint for one without effect:
