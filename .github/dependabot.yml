@@ -1,0 +1,10 @@
+# Proposes new versions of the actions that the workflows use, because GitHub switches old ones off
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

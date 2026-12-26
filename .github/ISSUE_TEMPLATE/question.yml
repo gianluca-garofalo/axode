@@ -1,0 +1,12 @@
+name: Question or idea
+description: How something works, or what is missing
+labels: [question]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What do you want to achieve?
+      description: >-
+        The goal helps more than a step on the way to it. Please also say what you have tried.
+    validations:
+      required: true

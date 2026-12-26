@@ -1,0 +1,10 @@
+# GitHub shows this under "Cite this repository"
+cff-version: 1.2.0
+message: If you use Axode in a publication, please cite it like this.
+title: "Axode: kinematics, dynamics and control of robots"
+type: software
+authors:
+  - family-names: Garofalo
+    given-names: Gianluca
+license: BSD-2-Clause
+repository-code: "https://github.com/gianluca-garofalo/axode"
