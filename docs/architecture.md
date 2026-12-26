@@ -164,6 +164,8 @@ has changed, and a new third number that only errors were corrected or something
   can pass by luck, because the outcome depends on rounding errors.
 - **Allocations of memory** are counted where a function promises that there are none.
 - **Examples** check their own results.
+- **The code of `README.md` and `questions.md`** is a part of the tests in `tests/questions`, between lines
+  such as `// begin name` and `// end`. A test of the package for Python compares both.
 - **The package for Python** has tests that compare its results with formulas in NumPy. The examples in
   its documentation are tests as well.
 - **The installation** is tested by building the examples with the installed library.

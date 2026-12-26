@@ -1,9 +1,10 @@
-"""Runs the examples of the documentation, and checks the type hints."""
+"""Runs the examples of the documentation, and checks its other code, its links and type hints."""
 
 import ast
 import importlib.util
 import pathlib
 import re
+import textwrap
 
 import numpy as np
 import pytest
@@ -74,3 +75,39 @@ def test_type_hints():
     # Names of C++ types got into signatures elsewhere:
     # https://github.com/RobotLocomotion/drake/pull/22450
     assert "::" not in re.sub(r'""".*?"""', "", hints, flags=re.DOTALL)
+
+
+def test_code_is_a_part_of_a_test():
+    """In a test, the code that a page shows is between lines such as `begin name` and `end`."""
+    shown = blocks_of("README.md", "cpp") | blocks_of("docs/questions.md", "cpp|python")
+    tested = set()
+    for file in [*ROOT.glob("tests/questions/*_test.cc"), ROOT / "python/tests/questions_test.py"]:
+        code = r"^ *(?://|#) begin \w+\n(.*?)^ *(?://|#) end$"
+        text = file.read_text(encoding="utf-8")
+        tested |= {textwrap.dedent(part).strip() for part in re.findall(code, text, re.M | re.S)}
+    assert shown == tested
+
+
+def blocks_of(page, languages):
+    """The blocks of code of a Markdown file."""
+    text = (ROOT / page).read_text(encoding="utf-8")
+    blocks = re.findall(rf"^```(?:{languages})\n(.*?)^```$", text, re.M | re.S)
+    return {block.strip() for block in blocks}
+
+
+def test_links_lead_somewhere():
+    """Links to other files of the repository, and to the headings of a page."""
+    pages = [*ROOT.glob("*.md"), *ROOT.glob("*/*.md"), *ROOT.glob("docs/*/*.md")]
+    for page in pages:
+        for link in re.findall(r"\]\((?!https:)([^)\s]+)\)", page.read_text(encoding="utf-8")):
+            name, _, heading = link.partition("#")
+            target = page.parent / name if name else page
+            assert target.exists(), f"{link} in {page}"
+            assert not heading or heading in headings_of(target), f"{link} in {page}"
+
+
+def headings_of(page):
+    """The names of the headings of a Markdown file in a link."""
+    text = re.sub(r"^```.*?^```$", "", page.read_text(encoding="utf-8"), flags=re.M | re.S)
+    headings = re.findall(r"^#+ (.+)$", text, re.M)
+    return {re.sub(r"[^\w\- ]", "", heading).lower().replace(" ", "-") for heading in headings}

@@ -15,7 +15,7 @@ This controller pulls the hand of a robot to a moving pose:
 
 ```cpp
 const axode::RobotModel model = axode::LoadUrdf("arm.urdf");
-const Eigen::Index nv = model.nv();  // number of joint velocities
+const Eigen::Index nv = model.nv();      // number of joint velocities
 axode::Kinematics<1> kinematics(model);  // with one time derivative
 axode::DynamicMatrices dynamics(model);
 axode::FrameMotion<1> hand(model, "hand");

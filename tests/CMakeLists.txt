@@ -39,9 +39,10 @@ add_test(NAME OldOverdot
                  "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}" "-DEigen3_DIR=${Eigen3_DIR}")
 set_tests_properties(OldOverdot PROPERTIES PASS_REGULAR_EXPRESSION "Axode needs Overdot")
 
-# The code of docs/questions.md, with the robots of the examples
+# The code of README.md and docs/questions.md, with the robots of the examples
 if(AXODE_BUILD_URDF)
-  set(files contacts_test.cc control_test.cc dynamics_test.cc models_test.cc poses_test.cc)
+  set(files contacts_test.cc control_test.cc dynamics_test.cc models_test.cc poses_test.cc
+            readme_test.cc)
   list(TRANSFORM files PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/questions/")
   axode_require_listed("questions/*_test.cc" ${files})
   add_executable(axode_questions_test ${files})
