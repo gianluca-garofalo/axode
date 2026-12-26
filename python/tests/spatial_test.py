@@ -47,6 +47,16 @@ def test_make_pose():
         axode.make_pose([1, 2, 3], [1, 2, 3])
 
 
+# Rotations from files are often too inexact, also elsewhere:
+# https://github.com/bdaiinstitute/spatialmath-python/issues/6
+def test_rounded_rotation():
+    rounded = np.round(ROTATION, 3)
+    with pytest.raises(ValueError, match="no rigid transformation"):
+        axode.make_pose(rotation=rounded)
+    pose = axode.make_pose(rotation=axode.exp(axode.log(rounded)))
+    np.testing.assert_allclose(pose[:3, :3], ROTATION, atol=2e-3)
+
+
 def test_make_pose_with_derivatives():
     position = overdot.with_derivatives([1, 2, 3], [4, 5, 6])
     pose = axode.make_pose(position, overdot.constant(ROTATION))

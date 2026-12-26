@@ -143,7 +143,10 @@ void AddPoses(nb::module_& m) {
       "\n"
       "A pose ``H_ab`` of a frame b with respect to a frame a maps the coordinates of points in b "
       "to those in a. Consecutive poses are combined to ``H_ac = H_ab @ H_bc``. For the parts of a "
-      "pose, use ``pose[:3, 3]`` and ``pose[:3, :3]``.");
+      "pose, use ``pose[:3, 3]`` and ``pose[:3, :3]``.\n"
+      "\n"
+      "Raises ``ValueError`` if the matrix is no rotation. One that has lost digits, for example "
+      "in a text file, becomes a rotation again with ``axode.exp(axode.log(rotation))``.");
   m.def(
       "exp",
       [](const AnyArray& x) -> AnyResult {
