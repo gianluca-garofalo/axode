@@ -84,15 +84,21 @@ jobs:
 
   python:  # with a new version of Python; the workflow "wheels" tests the oldest one
     if: github.event_name != 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++-13, clang++-18]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    env:
+      CXX: ${{ matrix.compiler }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - run: pip install "overdot @ git+https://github.com/gianluca-garofalo/overdot.git@v0.4.0"
-      - run: pip install --verbose . pytest mujoco
+      - run: pip install --verbose . pytest mujoco xacro
       - run: pytest python
 
   other_system:
