@@ -64,6 +64,19 @@ TEST(MergeFixedJointsTest, KeepsTheDynamicsAndAllNames) {
   }
 }
 
+// Cameras, for example. Changed the last digits elsewhere, so that results were not reproducible:
+// https://github.com/stack-of-tasks/pinocchio/pull/2929
+TEST(MergeFixedJointsTest, LinksWithoutMassChangeNothing) {
+  RobotBuilder builder("robot");
+  for (const Link& link : SomeLinks(0)) {
+    builder.AddLink(link);
+    builder.AddLink(
+        {.name = link.name + "_camera", .parent = link.name, .placement = SomePose(0.0)});
+  }
+  EXPECT_EQ(MergeFixedJoints(builder.Build()).InertialParameters(),
+            MergeFixedJoints(SomeRobot(0)).InertialParameters());
+}
+
 TEST(LockJointsTest, RemovesTheirRowsAndColumns) {
   for (int seed = 0; seed < kNumRobots; ++seed) {
     const RobotModel model = SomeRobot(seed);
