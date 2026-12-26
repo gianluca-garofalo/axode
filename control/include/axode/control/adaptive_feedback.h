@@ -33,7 +33,8 @@ struct AdaptiveFeedbackGains {
 ///     σ̇ = (α - β w) σ + ε
 ///
 /// The deviation is a state of the controller. It follows the size of the error, so that large
-/// disturbances are answered with a limited reaction at first.
+/// disturbances are answered with a limited reaction at first. The steps of the integration below
+/// keep it positive if they are shorter than `1 / (β - α)`.
 ///
 /// Two of them give a cascade in which `x` follows `x_d`. The derivatives of the outer feedback,
 /// which contain those of the deviation, are the feedforward for the inner one:

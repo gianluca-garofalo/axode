@@ -40,8 +40,12 @@ struct WheelMotion {
 /// A wheel that moves more slowly than `min_speed` keeps its present angle, because a vanishing
 /// velocity has no direction. The speed is then the part of the velocity along this angle.
 ///
+/// The drives need some time to turn the wheel. Until then, multiply the speed by the cosine of the
+/// remaining angle, so that the wheels do not push the chassis in different directions.
+///
 /// The motion of the chassis may be plain or have time derivatives. Those of the results are useful
-/// as feedforward for the drives.
+/// as feedforward for the drives. A slow wheel turns fast if the direction of its velocity changes,
+/// so limit the rate of the angle.
 template <typename Derived>
 [[nodiscard]] auto SteerWheel(const Eigen::Vector2d& position,
                               const Eigen::MatrixBase<Derived>& chassis_velocity,

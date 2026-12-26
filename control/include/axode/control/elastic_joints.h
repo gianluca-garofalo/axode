@@ -183,7 +183,9 @@ class ElasticTransmission {
   /// @endcode
   ///
   /// The solution is found by the iteration `q ← r - K⁻¹ g(q)`, which takes at most 100 steps. It
-  /// fails if the springs are too soft to hold the system against small disturbances.
+  /// fails if the springs are not clearly stiffer than gravity, so if `K⁻¹ ∂g/∂q` is not clearly
+  /// smaller than one. Such springs cannot hold joints that stand upright. Joints that hang may still
+  /// have a position at rest, but this function does not find it.
   template <typename Gravity>
   Status JointPositionsAtRest(const Eigen::Ref<const Eigen::VectorXd>& motor_positions,
                               const Gravity& gravity, Eigen::VectorXd& result) const {
@@ -204,7 +206,7 @@ class ElasticTransmission {
       }
       if (squared_change <= 1e-24 * (1.0 + result.squaredNorm())) return Status();
     }
-    return Status("JointPositionsAtRest: the springs are too soft to hold the joints");
+    return Status("JointPositionsAtRest: the springs are too soft compared with gravity");
   }
 
  private:
