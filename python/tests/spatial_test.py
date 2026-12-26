@@ -92,6 +92,21 @@ def test_interpolate():
         axode.interpolate(POSE, end, 0.3), POSE @ axode.exp(0.3 * OTHER_TWIST), atol=1e-13
     )
     check_derivatives(lambda t: axode.interpolate(POSE, end, np.sin(t)))
+    with pytest.raises(ValueError, match="start is no rigid transformation"):
+        axode.interpolate(2.0 * np.diag([1, 1, 1, 0.5]), end, 0.3)
+
+
+def test_interpolate_between_moving_poses():
+    end = overdot.constant(POSE @ axode.exp(OTHER_TWIST))
+    check_derivatives(lambda t: axode.interpolate(moving_pose(t), end, np.sin(t)))
+    check_derivatives(lambda t: axode.interpolate(moving_pose(t), end, 0.3))
+    check_derivatives(lambda t: axode.interpolate(end, moving_pose(t), 0.3))
+    start = moving_pose(overdot.time(0.4, order=2))
+    result = axode.interpolate(start, end, 0.3)
+    expected = axode.interpolate(overdot.value(start), overdot.value(end), 0.3)
+    np.testing.assert_allclose(overdot.value(result), expected, atol=1e-13)
+    with pytest.raises(TypeError, match=r"overdot\.constant"):
+        axode.interpolate(start, POSE, 0.3)
 
 
 def test_mean_pose():

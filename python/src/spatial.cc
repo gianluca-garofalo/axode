@@ -183,17 +183,25 @@ void AddPoses(nb::module_& m) {
       "same.");
   m.def(
       "interpolate",
-      [](const Isometry3d& start, const Isometry3d& end, const AnyArray& progress) -> AnyResult {
-        return ForPython<double>([&](const auto& x) { return Interpolate(start, end, x); })(
-            progress);
+      [](const AnyArray& start, const AnyArray& end, const AnyArray& progress) -> AnyResult {
+        const Isometry3d from = PoseFromPython<0>(start, "start");
+        const Isometry3d to = PoseFromPython<0>(end, "end");
+        if (start.has_derivatives() || end.has_derivatives()) {
+          return ForPython<Isometry3d, Isometry3d, double>(
+              [](const auto& a, const auto& b, const auto& x) { return Interpolate(a, b, x); })(
+              start, end, progress);
+        }
+        return ForPython<double>([&](const auto& x) { return Interpolate(from, to, x); })(progress);
       },
       "start"_a, "end"_a, "progress"_a,
       "Pose on the screw motion between two poses, where ``progress`` is 0 at the start and 1 at "
       "the end.\n"
       "\n"
       "With a progress that has time derivatives, the result can be the reference of a controller. "
-      "With a constant one, this is a low-pass filter for poses that are measured one after the "
-      "other: ``estimate = axode.interpolate(estimate, measurement, 0.1)``.\n"
+      "The poses may move as well: if one of them has derivatives, use ``overdot.constant`` for "
+      "one that is at rest. With plain numbers, this is a low-pass filter for poses that are "
+      "measured one after the other: ``estimate = axode.interpolate(estimate, measurement, "
+      "0.1)``.\n"
       "\n"
       "The frame turns the shorter way. Close to half a turn, tiny changes of the poses can "
       "reverse its direction. The origin moves along a helix. For a straight line, replace the "
