@@ -147,7 +147,8 @@ class TrackingLaw {
 /// the environment: only the external torques can increase the energy of this mass and its spring.
 /// The error vanishes for all positive definite `K` and `D`; see also `DampingDesign`. All of this
 /// needs a `K e` that is the gradient of an energy, which is always true for coordinates. For
-/// poses, see `TrackPose`.
+/// poses, see `TrackPose`. It also needs a constant `K`: a spring that becomes stiffer while it is
+/// stretched gains energy.
 ///
 /// @code
 /// axode::PdPlus control(6, nv);

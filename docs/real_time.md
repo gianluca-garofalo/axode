@@ -80,6 +80,10 @@ The number `0.02` is the smallest distance to a singular configuration, see `tas
 the update only fails if rounding errors would spoil the results. Long before that, the torques would
 exceed the limits of a real robot.
 
+The arm then stays where it came to rest, even if its goal returns. To let it follow the goal as far as it
+can, and leave the singular configuration later, add the torques $-J^T K e$ of the spring between the hand
+and its goal. They need the Jacobian and the error of the task, but not its dynamics.
+
 Axode can also be compiled without exceptions, with `-fno-exceptions`. A mistake then writes the
 message to `stderr` and calls `std::terminate`. The same happens to an exception that nobody
 catches, so in both cases the program can install a function that stops the robot:

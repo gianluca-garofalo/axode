@@ -186,6 +186,14 @@ recognize:
   belong to the neutral configuration at rest.
 - **A goal without derivatives.** If `t` is a `double`, `std::cos(t)` is a constant for Overdot, and a goal
   that consists of such numbers has the velocity zero. Write `cos(overdot::Time<2>(t))`.
+- **A goal that jumps.** A spring pulls the robot to its goal, so the torques grow with the distance. Let
+  the goal begin at the present pose, and move it on a smooth path, for example with the
+  `SmoothingFilter` of Knotwise or as in [online_trajectory.cc](../examples/online_trajectory.cc).
+- **A goal that follows the robot.** If a velocity is added to the measured pose in every cycle, the spring
+  is never stretched. The robot hardly moves, and it sinks because of the errors of its model. Add the
+  velocity to the previous goal.
+- **Gravity that is compensated twice.** Some arms add gravity compensation to the torques that they
+  receive. For them, subtract `equation.gravity_torques` from the result of a control law.
 - **Joints that nobody moves.** The control laws calculate torques for all joints, also for those that have
   no motor, and they do not know the limits of the motors. For a robot with a free base, or if limits
   matter, formulate an optimization as in [whole_body_control.cc](../examples/whole_body_control.cc).
