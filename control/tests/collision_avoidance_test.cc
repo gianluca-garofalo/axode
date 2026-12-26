@@ -197,6 +197,31 @@ TEST(ComputeDistanceTest, ABallInsideOfARodLeavesItAcrossItsAxis) {
 
 // One rod turns and slides in a plane that is a nanometer above the axis of the other one. The line
 // between the closest points is too short to tell its direction.
+/// Expects that the bodies move apart if the first one moves along the row for its position.
+void ExpectSeparation(const Capsule& a, const Capsule& b) {
+  const auto d = DistanceBetween(a, b);
+  constexpr double kStep = 1e-3;
+  const Vector3d step = kStep * d.jacobian.head(3).transpose();
+  const Capsule moved{a.a + step, a.b + step, a.radius};
+  EXPECT_NEAR(DistanceBetween(moved, b).distance, d.distance + kStep, 1e-14);
+}
+
+TEST(ComputeDistanceTest, SeparatesAxesThatTouch) {
+  const Vector3d x = Vector3d::UnitX();
+  for (int i = 0; i < 50; ++i) {
+    const MatrixXd m = SomeMatrix(0.0, 3, 3, i);
+    const Vector3d start = m.col(0);
+    const Capsule rod{start, m.col(1), 0.1};
+    for (const Vector3d& touched : {start, Vector3d(0.7 * start + 0.3 * m.col(1))}) {
+      const Capsule other{touched, m.col(2), 0.2};
+      ExpectSeparation(rod, other);
+      ExpectSeparation(other, rod);
+    }
+  }
+  // One behind the other
+  ExpectSeparation({-x, 0.0 * x, 0.1}, {0.0 * x, x, 0.1});
+}
+
 TEST(ComputeDistanceTest, IsAccurateIfTheAxesNearlyIntersect) {
   const auto distance_at = [](const auto& time) {
     constexpr int kOrder = overdot::kOrderOf<decltype(time)>;

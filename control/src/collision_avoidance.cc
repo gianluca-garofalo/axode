@@ -48,13 +48,18 @@ CapsuleDistance<kOrder> MeasureCapsules(const PoseWith<kOrder>& pose_a, const Ca
                                                            MapPoint(pose_b, b.a.cast<Entry>()), w);
   const Vector difference = p - q;
 
-  // The unit vector from b to a. If the axes intersect, it is undefined, except for inner points,
-  // where it is the common normal of the axes. Otherwise, any direction across an axis is good.
+  // The unit vector from b to a. If the axes touch each other, it is undefined, but their common
+  // normal separates them. If they are parallel in addition, any direction across them does.
+  const bool are_touching =
+      ValueOf(difference).norm() <= 1e-9 * (ValueOf(p).norm() + ValueOf(q).norm());
+  const Vector common_normal = u.cross(w);
+  const bool are_parallel =
+      ValueOf(common_normal).norm() <= 1e-6 * ValueOf(u).norm() * ValueOf(w).norm();
   Vector normal;
-  if (are_inner) {
-    normal = Normalized<Entry>(u.cross(w));
+  if (are_inner || (are_touching && !are_parallel)) {
+    normal = Normalized(common_normal);
     if (normal.dot(difference) < 0.0) normal = -normal;
-  } else if (ValueOf(difference).norm() > 1e-9 * (ValueOf(p).norm() + ValueOf(q).norm())) {
+  } else if (!are_touching) {
     normal = Normalized(difference);
   } else {
     const Eigen::Vector3d axis = ValueOf(u).isZero() ? ValueOf(w) : ValueOf(u);
