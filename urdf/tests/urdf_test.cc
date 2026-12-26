@@ -76,6 +76,19 @@ TEST(UrdfTest, ReadsTheTree) {
   EXPECT_EQ(model.FindBody("base").joint.type(), Joint::Type::kFixed);
 }
 
+// Other programs sort by name: https://github.com/stack-of-tasks/pinocchio/issues/379
+TEST(UrdfTest, NumbersTheJointsInTheOrderOfTheFile) {
+  const RobotModel model = ParseUrdf(R"(<robot name="r">
+    <link name="a_finger"/> <link name="left"/> <link name="right"/> <link name="torso"/>
+    <joint name="z" type="revolute"> <parent link="torso"/> <child link="right"/> </joint>
+    <joint name="y" type="revolute"> <parent link="torso"/> <child link="left"/> </joint>
+    <joint name="x" type="revolute"> <parent link="right"/> <child link="a_finger"/> </joint>
+    </robot>)");
+  EXPECT_EQ(model.FindJoint("z").v_index, 0);
+  EXPECT_EQ(model.FindJoint("x").v_index, 1);  // the whole branch comes before the next one
+  EXPECT_EQ(model.FindJoint("y").v_index, 2);
+}
+
 TEST(UrdfTest, ReadsInertias) {
   const RobotModel model = ParseUrdf(kEverything, {.merge_fixed_joints = false});
   const Inertia& inertia = model.FindBody("base").inertia;
@@ -146,6 +159,14 @@ TEST(UrdfTest, MergesLinksThatAreFixedToEachOther) {
   EXPECT_EQ(model.FindFrame("flange").body, model.FindBody("base").id);
 }
 
+// Gave NaN elsewhere: https://github.com/gazebosim/sdformat/issues/105
+TEST(UrdfTest, LinksThatAreFixedToEachOtherNeedNoMass) {
+  const RobotModel model = ParseUrdf(OneJoint("1.0", "fixed", ""), {.root_joint = Joint::Free()});
+  EXPECT_EQ(model.num_bodies(), 1);
+  EXPECT_EQ(model.FindBody("a").inertia.mass(), 0.0);
+  EXPECT_EQ(model.FindBody("a").inertia.rotational_inertia(), Eigen::Matrix3d::Zero());
+}
+
 TEST(UrdfTest, ALinkCalledWorldIsTheWorld) {
   constexpr const char* kText = R"(<robot name="r"> <link name="world"/> <link name="a"/>
     <joint name="j" type="revolute"> <parent link="world"/> <child link="a"/> </joint> </robot>)";
@@ -165,6 +186,14 @@ TEST(UrdfTest, TheJointOfTheRootNeverHasTheNameOfAnotherJoint) {
   EXPECT_EQ(robot_with("root_joint").FindJoint("root_joint").name, "a");
 }
 
+// Moved in another direction elsewhere: https://github.com/RobotLocomotion/drake/issues/20095
+TEST(UrdfTest, PlanarJointsStayInThePlaneAcrossTheirAxis) {
+  const RobotModel model = ParseUrdf(OneJoint("1.0", "planar", R"(<axis xyz="0 1 0"/>)"));
+  const auto twists = model.FindBody("b").joint.Twists();
+  EXPECT_EQ(twists.row(1), Eigen::RowVector3d::Zero());
+  EXPECT_EQ(twists.col(2).tail<3>(), Vector3d::UnitY());
+}
+
 /// The numbers of a language in which one half is written 0,5.
 class DecimalComma : public std::numpunct<char> {
  protected:
@@ -180,15 +209,35 @@ TEST(UrdfTest, NumbersCanBeWrittenInDifferentWays) {
   EXPECT_EQ(model.FindFrame("b").offset.translation(), Vector3d(1.5, -0.25, 0.4));
 }
 
+// Lost its sign elsewhere: https://github.com/petercorke/robotics-toolbox-python/issues/1011
 TEST(UrdfTest, OnlyTheDirectionOfAnAxisMatters) {
-  // Even if the square of its length is too large or too small for a number
-  for (const std::string length : {"1e-5", "1", "1e200"}) {
-    const RobotModel model = ParseUrdf(OneJoint(
-        "1.1", "revolute",
-        "<axis xyz=\"0 " + length + " 0\"/> <origin quat_xyzw=\"0 0 " + length + " 0\"/>"));
+  // Even if the square of its length is too large for a number, as in a file that was damaged
+  for (const std::string exponent : {"e-5", "e0", "e200"}) {
+    const RobotModel model =
+        ParseUrdf(OneJoint("1.1", "revolute",
+                           "<axis xyz=\"0 -3" + exponent + " 4" + exponent +
+                               "\"/> <origin quat_xyzw=\"0 0 1" + exponent + " 0\"/>"));
     const Body& body = model.FindBody("b");
-    EXPECT_EQ(body.joint.Twists().col(0).tail<3>(), Vector3d::UnitY()) << length;
-    EXPECT_EQ(body.placement.linear().diagonal(), Vector3d(-1.0, -1.0, 1.0)) << length;
+    EXPECT_TRUE(IsNear(body.joint.Twists().col(0).tail<3>(), Vector3d(0.0, -0.6, 0.8), 1e-15));
+    EXPECT_EQ(body.placement.linear().diagonal(), Vector3d(-1.0, -1.0, 1.0));
+  }
+}
+
+// Others need a line break at the end, or leave the names of extensions in the file:
+// https://github.com/robotology/idyntree/issues/523, https://github.com/ros/xacro/issues/144
+TEST(UrdfTest, XmlCanBeWrittenInDifferentWays) {
+  const std::string name = "T\xC3\xBCr 1";  // with an umlaut in UTF-8 and a space
+  const std::string link = "<link name='" + name + "'/>";
+  for (const std::string& text : {
+           "\xEF\xBB\xBF<robot name='r'>" + link + "</robot>",  // with a byte order mark
+           "<?xml version='1.0' encoding='UTF-8'?>\r\n<!-- <robot> -->\r\n<robot name='r'>\r\n" +
+               link + "\r\n</robot>\r\n",
+           "<!DOCTYPE robot [<!ENTITY a 'b'>]> <robot name='r'>" + link + "</robot>",
+           "<robot name='r' xmlns='http://ros.org' xmlns:xacro='http://ros.org/xacro'> text "
+           "<![CDATA[<link/>]]> <xacro:property name='x' value='1'/>" +
+               link + "</robot>",
+       }) {
+    EXPECT_NO_THROW((void)ParseUrdf(text).FindBody(name)) << text;
   }
 }
 
@@ -252,7 +301,7 @@ TEST(UrdfTest, MessagesSayWhatIsWrongAndWhere) {
             "URDF, line 2: <mass> must not be negative");
 }
 
-// Also in a debug build, where the assertions of Eigen are active
+// Found by damaging a file at random: in a debug build, an assertion of Eigen ended the program
 TEST(UrdfTest, EveryMomentOfInertiaIsNecessary) {
   const auto message_for = [](const std::string& attributes) {
     return MessageFor(R"(<link name="a"> <inertial> <mass value="1"/> <inertia )" + attributes +
@@ -343,6 +392,7 @@ TEST(UrdfTest, EveryVersionHasItsRules) {
   EXPECT_EQ(message_for("1.2", R"(<limit lower="1"/>)"),
             "URDF, line 3: <limit> needs the attribute 'upper'");
   EXPECT_EQ(message_for("1.2", R"(<limit lower="1" upper="2"/>)"), "none");
+  EXPECT_EQ(MessageOf([] { (void)ParseUrdf(OneJoint("1.2", "continuous", "<limit/>")); }), "none");
 
   for (const std::string version : {"0.9", "1.3", "2.0"}) {
     EXPECT_EQ(message_for(version, ""), "URDF, line 1: <robot> 'r' has the unknown version '" +
@@ -350,6 +400,7 @@ TEST(UrdfTest, EveryVersionHasItsRules) {
   }
 }
 
+// A link that is its own parent was an endless loop: https://github.com/ros/urdfdom/issues/154
 TEST(UrdfTest, LinksHaveToFormATree) {
   constexpr const char* kLinks = R"(<link name="a"/>
 <link name="b"/>
@@ -379,9 +430,11 @@ TEST(UrdfTest, LinksHaveToFormATree) {
   EXPECT_EQ(
       MessageFor(kLinks + joint("i", "a", "b") + joint("j", "b", "c") + joint("k", "c", "a")),
       "URDF, line 1: <robot> 'r' has no root link, because every link is the child of a joint");
+  const std::string loop = "is not connected to the world, because some links form a loop";
   EXPECT_EQ(MessageFor(kLinks + joint("i", "b", "c") + joint("j", "c", "b")),
-            "URDF, line 1: <robot> 'r' is not valid: link 'c' is not connected to the world, "
-            "because some links form a loop");
+            "URDF, line 1: <robot> 'r' is not valid: link 'c' " + loop);
+  EXPECT_EQ(MessageFor(kLinks + joint("i", "a", "b") + joint("j", "c", "c")),
+            "URDF, line 1: <robot> 'r' is not valid: link 'c' " + loop);
 }
 
 /// A robot whose joints `right` and `tip` follow `left`, which comes later in the file. The joint
