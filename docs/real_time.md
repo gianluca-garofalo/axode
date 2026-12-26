@@ -35,6 +35,8 @@ memory whenever its size differs from the one before; `a.lazyProduct(b)` does no
 `Kinematics` and all others write their results into the same memory in every cycle. The control loop of
 [robot_arm.cc](../examples/robot_arm.cc) needs neither allocations nor system calls. On Linux, lock the
 memory with `mlockall` and give the thread the policy `SCHED_FIFO`, as in any other real-time program.
+The first cycles take longer, because the processor does not have the program in its caches yet: on a PC,
+the first one took 0.1 ms instead of 6 µs. So calculate a few before the motors are switched on.
 
 The products of large matrices use some memory on the stack for a short time, about 16 n² bytes for
 matrices with n rows and columns: 1 kB for 7 rows, and 18 kB for 33. Eigen takes it from the heap
@@ -44,6 +46,11 @@ degrees of freedom.
 In a program that is compiled with OpenMP, Eigen divides such products among several threads, for example
 in `TaskDynamics` with 25 rows for 50 velocities. That needs memory in every cycle, and the loop has to wait
 for threads without its priority. Call `Eigen::setNbThreads(1)` before the loop to switch this off.
+
+On a microcontroller, Eigen has to be told how to reserve memory on the stack. Overdot does this if the
+program is built with CMake. Otherwise, for example with PlatformIO or the Arduino IDE, compile with
+`-DEIGEN_ALLOCA=__builtin_alloca`, or every such product takes its memory from the heap. With Clang for a
+Cortex-M, Eigen always takes the heap, so use GCC.
 
 ## Calculations that iterate
 
