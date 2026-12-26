@@ -160,9 +160,9 @@ The notes on [real-time control](real_time.md#zephyr) tell which processors and 
 ## Same compiler options for Axode and the program
 
 Axode contains compiled code, which has to store the matrices of Eigen in the same way as the program.
-This depends on the version of Eigen, and on compiler options like `-march=native`, `-mavx2` or
-`-fsanitize=address`. If they differ, the linker does not find the function
-`CompileYourProgramWithTheSameEigenAndCompilerFlagsAsAxode`.
+This depends on the version of Eigen, on compiler options like `-march=native`, `-mavx2` or
+`-fsanitize=address`, and on macros like `EIGEN_DEFAULT_TO_ROW_MAJOR`. If they differ, the linker does
+not find the function `CompileYourProgramWithTheSameEigenAndCompilerFlagsAsAxode`.
 
 If a project downloads Axode or contains it, options in `CMAKE_CXX_FLAGS` apply to both, but those of a
 single target do not. The packages for conda, Debian, Conan and vcpkg make sure that the version of Eigen

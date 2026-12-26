@@ -14,12 +14,13 @@ namespace axode::internal {
 ///
 /// Eigen aligns matrices to 16, 32 or 64 bytes, depending on the instructions that the compiler may
 /// use. With other flags, a robot model would have another layout in the program than in the
-/// library, and the program would read and write in the wrong places. Another version of Eigen, or
-/// a sanitizer, can also change how memory is allocated. The program could then not release a
-/// matrix that comes from the library. That is why the library defines this function only for its
-/// own numbers.
+/// library, and the program would read and write in the wrong places. The same happens if only one
+/// of them defines `EIGEN_DEFAULT_TO_ROW_MAJOR` or `EIGEN_DEFAULT_DENSE_INDEX_TYPE`, as described
+/// in https://gitlab.com/libeigen/eigen/-/issues/422. Another version of Eigen, or a sanitizer, can
+/// also change how memory is allocated. The program could then not release a matrix that comes from
+/// the library. That is why the library defines this function only for its own numbers.
 template <int kEigenWorld, int kEigenMajor, int kEigenMinor, int kStaticAlignment, int kAlignment,
-          int kMallocAligns>
+          int kMallocAligns, int kStorageOrder, int kIndexSize>
 void CompileYourProgramWithTheSameEigenAndCompilerFlagsAsAxode();
 
 /// To be called by the functions that a program has to begin with: those that return a robot model,
@@ -28,7 +29,8 @@ void CompileYourProgramWithTheSameEigenAndCompilerFlagsAsAxode();
 EIGEN_ALWAYS_INLINE void CheckBinaryCompatibility() {
   CompileYourProgramWithTheSameEigenAndCompilerFlagsAsAxode<
       EIGEN_WORLD_VERSION, EIGEN_MAJOR_VERSION, EIGEN_MINOR_VERSION, EIGEN_MAX_STATIC_ALIGN_BYTES,
-      EIGEN_MAX_ALIGN_BYTES, EIGEN_MALLOC_ALREADY_ALIGNED>();
+      EIGEN_MAX_ALIGN_BYTES, EIGEN_MALLOC_ALREADY_ALIGNED,
+      EIGEN_DEFAULT_MATRIX_STORAGE_ORDER_OPTION, int{sizeof(Eigen::Index)}>();
 }
 
 }  // namespace axode::internal

@@ -63,7 +63,7 @@ endfunction()
 # axode_add_mismatch_test(<part> <difference> <object> <header>)
 #
 # Checks that a program which creates this object does not link if its matrices differ from those of
-# the library in their ALIGNMENT, or in the way of their ALLOCATION.
+# the library in their ALIGNMENT, STORAGE_ORDER or INDEX_TYPE, or in the way of their ALLOCATION.
 function(axode_add_mismatch_test part difference object header)
   string(REGEX MATCH "^[A-Za-z]+" type "${object}")
   set(target axode_${part}_mismatch_${type}_${difference})

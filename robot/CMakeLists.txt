@@ -72,4 +72,6 @@ axode_add_tests(
   regressor_test.cc
   robot_builder_test.cc
   robot_model_test.cc)
-axode_add_mismatch_test(robot ALLOCATION "RobotModel()" axode/robot/robot_model.h)
+foreach(difference IN ITEMS ALLOCATION STORAGE_ORDER INDEX_TYPE)
+  axode_add_mismatch_test(robot ${difference} "RobotModel()" axode/robot/robot_model.h)
+endforeach()
