@@ -13,7 +13,7 @@ namespace axode {
 /// example to hold the joints instead of the hand:
 ///
 /// @code
-/// const axode::Status status = task_dynamics.Update(equation, task.jacobian());
+/// const axode::Status status = task_dynamics.Update(equation, task);
 /// if (!status.ok()) return equation.gravity_torques - joint_damping.cwiseProduct(v);
 /// @endcode
 ///

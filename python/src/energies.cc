@@ -125,7 +125,7 @@ reference does not move::
     # In every cycle
     task.clear()
     axode.track_point(foot, overdot.constant(foothold), task)
-    task_dynamics.update(equation, task.jacobian)
+    task_dynamics.update(equation, task)
     regulation.update(task_dynamics, task, v, stiffness, damping)
     robot.send_torques(regulation.torques)
 

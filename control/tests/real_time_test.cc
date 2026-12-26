@@ -88,7 +88,7 @@ class RealTimeTest : public testing::TestWithParam<Index> {
     TrackingTask<kOrder + 1> task(6, size_);
     TrackPose(SomeFrame<kOrder + 1>(size_, 1), overdot::Constant(SomePose(0.0, 3)), task);
     TaskDynamics<kOrder> dynamics(6, size_);
-    Check(dynamics.Update(equation, task.jacobian()));
+    Check(dynamics.Update(equation, task));
     const Vector6<double> gains = Vector6<double>::Constant(50.0);
     const MatrixXd inertia = MatrixXd::Identity(6, 6);
     DampingDesign damping(6);
@@ -124,7 +124,7 @@ class RealTimeTest : public testing::TestWithParam<Index> {
     TrackingTask<kOrder + 1> task(6, size_);
     TrackPose(SomeFrame<kOrder + 1>(size_, 1), overdot::Constant(SomePose(0.0, 3)), task);
     TaskDynamics<kOrder> dynamics(6, size_);
-    Check(dynamics.Update(equation, task.jacobian()));
+    Check(dynamics.Update(equation, task));
     const Vector6<double> gains = Vector6<double>::Constant(50.0);
     const MatrixXd stiffness = gains.asDiagonal();
     const VectorWith<kOrder> joints = First<kOrder>(SomeMatrix(Time<kOrder>(kTime), size_, 1, 2));

@@ -75,7 +75,9 @@ order ``k`` needs a task of the order ``k + 1``.)")
             });
           },
           "error"_a, "jacobian"_a, "reference_velocity"_a,
-          "Adds rows. Raises ``ValueError`` if there is no room for them.")
+          "Adds rows. Raises ``ValueError`` if there is no room for them.\n\n"
+          "All of them should have the same unit, so that ``TaskDynamics`` can compare them. Six "
+          "rows are an exception: they are those of a position and of an orientation.")
       .def_prop_ro(
           "rows",
           [](const AnyTrackingTask& self) {

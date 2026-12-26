@@ -115,7 +115,7 @@ int main(int argc, char** argv) {
     const axode::Pose<Number<2>> goal = DesiredPose(start, t);
     task.Clear();
     TrackPose(hand, goal, task);
-    Check(task_dynamics.Update(equation, task.jacobian()));
+    Check(task_dynamics.Update(equation, task));
     damping.Update(task_dynamics.inertia(), stiffness, 1.0);
     // Seven joints can do more than move the hand. These torques pull the elbow to where it started
     others = equation.gravity_torques - 20.0 * (q - posture) - 3.0 * v;  // in N m/rad and N m s

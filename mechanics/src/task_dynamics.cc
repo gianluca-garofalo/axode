@@ -6,28 +6,17 @@
 #include <Eigen/Core>
 
 #include <cmath>
+#include <numeric>
+#include <span>
 
 namespace axode {
 
+using Eigen::Index;
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
 
-namespace {
-
-// Whether a row of the Jacobian is so much shorter than the longest one that rounding errors are all
-// that is left of it. The factorization cannot tell, because every row may have another unit. The
-// squares of the lengths are the diagonal of J M⁻¹ Jᵀ.
-bool HasVanishingRow(const MatrixXd& a) {
-  constexpr double kTolerance = 1e-10;
-  if (a.size() == 0) return false;
-  return a.diagonal().minCoeff() < kTolerance * kTolerance * a.diagonal().maxCoeff();
-}
-
-}  // namespace
-
 template <int kOrder>
-TaskDynamics<kOrder>::TaskDynamics(Eigen::Index rows, Eigen::Index nv,
-                                   double min_distance_to_singularity)
+TaskDynamics<kOrder>::TaskDynamics(Index rows, Index nv, double min_distance_to_singularity)
     : min_distance_to_singularity_(min_distance_to_singularity),
       equation_(nv),
       jacobian_transposed_(MatrixXd::Zero(nv, rows)),
@@ -38,6 +27,7 @@ TaskDynamics<kOrder>::TaskDynamics(Eigen::Index rows, Eigen::Index nv,
       inverse_(MatrixXd::Zero(nv, rows)),
       mass_(nv),
       mobility_(rows),
+      scaled_(rows),
       x_(MatrixXd::Zero(nv, rows)),
       a_(MatrixXd::Zero(rows, rows)),
       total_(MatrixXd::Zero(nv, rows)),
@@ -49,11 +39,31 @@ TaskDynamics<kOrder>::TaskDynamics(Eigen::Index rows, Eigen::Index nv,
                     "and less than one");
 }
 
+template <int kOrder>
+double TaskDynamics<kOrder>::MeasureDistance(std::span<const Index> group_sizes) {
+  internal::Require(std::accumulate(group_sizes.begin(), group_sizes.end(), Index(0)) == rows(),
+                    "TaskDynamics: the sizes of the groups do not fit the number of rows");
+  // The squares of the singular values are the eigenvalues of J Jᵀ
+  sum_.noalias() = jacobian_transposed_[0].transpose() * jacobian_transposed_[0];
+  Index first = 0;
+  for (const Index size : group_sizes) {
+    if (size == 0) continue;
+    const double mean = sum_.diagonal().segment(first, size).mean();
+    // Rows of a robot in any reasonable unit that are shorter than this consist of rounding errors
+    constexpr double kShortest = 1e-12;
+    if (mean < kShortest * kShortest) return 0.0;
+    sum_.middleRows(first, size) /= std::sqrt(mean);
+    sum_.middleCols(first, size) /= std::sqrt(mean);
+    first += size;
+  }
+  return scaled_.Compute(sum_) ? std::sqrt(scaled_.EstimateSmallestEigenvalue()) : 0.0;
+}
+
 // In terms of the coefficients of Taylor series, the product of two matrices A and B is Σ Aᵢ Bₖ₋ᵢ,
 // and the rate of change of J is (k + 1) Jₖ₊₁. The solution of A X = B satisfies
 // A₀ Xₖ = Bₖ - Σ Aᵢ Xₖ₋ᵢ, where the sum starts with i = 1.
 template <int kOrder>
-Status TaskDynamics<kOrder>::Compute() {
+Status TaskDynamics<kOrder>::Compute(std::span<const Index> group_sizes) {
   const auto& m = equation_.m;
   const auto& c = equation_.c;
   const auto& g = equation_.g;
@@ -62,12 +72,8 @@ Status TaskDynamics<kOrder>::Compute() {
   x_[0] = jt[0];
   mass_.SolveLower(x_[0]);
   a_[0].noalias() = x_[0].transpose() * x_[0];
-  const bool has_vanishing_row = HasVanishingRow(a_[0]);
-  const bool has_independent_rows = mobility_.Compute(a_[0]) && !has_vanishing_row;
-  // It is NaN if the Jacobian contains NaN
-  distance_to_singularity_ =
-      has_vanishing_row ? 0.0 : std::sqrt(mobility_.smallest_scaled_eigenvalue());
-  if (!has_independent_rows || distance_to_singularity_ < min_distance_to_singularity_) {
+  distance_to_singularity_ = MeasureDistance(group_sizes);
+  if (!mobility_.Compute(a_[0]) || distance_to_singularity_ <= min_distance_to_singularity_) {
     status_ = Status(
         "TaskDynamics: the rows of the Jacobian are not independent enough, as in and next to "
         "singular configurations, or they contain NaN");

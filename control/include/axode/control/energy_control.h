@@ -122,7 +122,7 @@ class RegulationLaw {
 /// // In every cycle
 /// task.Clear();
 /// TrackPoint(foot, overdot::Constant(foothold), task);
-/// Check(task_dynamics.Update(equation, task.jacobian()));
+/// Check(task_dynamics.Update(equation, task));
 /// regulation.Update(task_dynamics, task, v, stiffness, damping);
 /// robot.SendTorques(regulation.torques());
 /// @endcode

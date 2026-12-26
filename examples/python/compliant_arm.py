@@ -62,7 +62,7 @@ class Controller:
         equation = self.dynamics.equation_of_motion
         self.task.clear()
         axode.track_pose(self.hand, goal, self.task)
-        self.task_dynamics.update(equation, self.task.jacobian)
+        self.task_dynamics.update(equation, self.task)
         self.damping.update(self.task_dynamics.inertia, STIFFNESS, damping_ratio=1.0)
         # Seven joints can do more than move the hand. These torques pull the elbow back
         others = equation.gravity_torques - 20.0 * (q - POSTURE) - 3.0 * v

@@ -30,7 +30,7 @@ hand.Update(kinematics);
 const axode::EquationOfMotion<>& equation = dynamics.equation_of_motion();
 task.Clear();
 TrackPose(hand, desired_pose, task);
-Check(task_dynamics.Update(equation, task.jacobian()));
+Check(task_dynamics.Update(equation, task));
 // For motions that do not move the hand, such as those of the elbow of an arm with seven joints
 others = equation.gravity_torques - joint_damping.cwiseProduct(v);
 control.Update(task_dynamics, task, v, stiffness, damping, others);

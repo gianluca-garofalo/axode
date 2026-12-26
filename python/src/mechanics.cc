@@ -311,7 +311,7 @@ determines the whole motion of the system, it is zero::
 
     task_dynamics = axode.TaskDynamics(6, nv, min_distance_to_singularity=0.02)
     # In every cycle
-    task_dynamics.update(equation, task.jacobian)
+    task_dynamics.update(equation, task)
 
 All of this needs a Jacobian whose rows are independent. Close to a singular configuration, for
 example if an arm is almost stretched out, ``inertia`` and the torques of the control laws become
@@ -346,6 +346,28 @@ Args:
       .def(
           "update",
           [](AnyTaskDynamics& self, const AnyEquationOfMotion& any_equation,
+             const AnyTrackingTask& any_task) {
+            self.Visit([&](auto& dynamics, auto k) {
+              VisitKnowing<k>(any_equation, "equation", [&](const auto& equation) {
+                VisitKnowing<k + 1>(any_task, "task", [&](const auto& task) {
+                  CheckStatus(dynamics.Update(equation, task));
+                });
+              });
+            });
+          },
+          "equation"_a, "task"_a,
+          R"(Raises ``SingularityError`` if the system is too close to a singular configuration. The
+results then stay the same as before, and the control laws do not accept them any more until the
+next successful update. A controller has to decide what to do, for example to hold the joints
+instead of the hand::
+
+    try:
+        task_dynamics.update(equation, task)
+    except axode.SingularityError:
+        return equation.gravity_torques - joint_damping * v)")
+      .def(
+          "update",
+          [](AnyTaskDynamics& self, const AnyEquationOfMotion& any_equation,
              const std::optional<AnyArray>& any_jacobian) {
             self.Visit([&](auto& dynamics, auto k) {
               VisitKnowing<k>(any_equation, "equation", [&](const auto& equation) {
@@ -359,15 +381,9 @@ Args:
             });
           },
           "equation"_a, "jacobian"_a = nb::none(),
-          R"(Raises ``SingularityError`` if the system is too close to a singular configuration. The
-results then stay the same as before, and the control laws do not accept them any more until the
-next successful update. A controller has to decide what to do, for example to hold the joints
-instead of the hand::
-
-    try:
-        task_dynamics.update(equation, task.jacobian)
-    except axode.SingularityError:
-        return equation.gravity_torques - joint_damping * v
+          R"(The same for a task that is given by its Jacobian. If there are six rows, they are those of a
+frame, ``[velocity of a point; angular velocity]``. All rows of other matrices should have similar
+units, such as meters and radians.
 
 Without a Jacobian, the task consists of the velocity ``v`` itself. With it, the control laws for
 tasks become control laws for joints.)")
@@ -376,17 +392,18 @@ tasks become control laws for joints.)")
           [](const AnyTaskDynamics& self) {
             return self.Visit([](const auto& x, auto) { return x.distance_to_singularity(); });
           },
-          "How independent the rows of the Jacobian are, from zero in a singular configuration to "
-          "one. It does not depend on units, and it is up to date even if the update has "
-          "failed.\n\n"
-          "This is the smallest singular value of ``J @ inv(sqrt(M))`` after giving every row the "
-          "length one. A task needs torques that grow with its inverse. The number is an estimate "
-          "that is never too small. It is usually a few percent too large, and rarely more than "
-          "twice as large.\n\n"
-          "Because rows may have different units, it does not notice that a single row becomes "
-          "short, unless only rounding errors are left of it. This happens if an arm is stretched "
-          "out along one of the axes of the task. The entry of this row on the diagonal of "
-          "``inertia`` becomes huge then, so check it as well if your task can get there.")
+          "How far the system is from a singular configuration of the task, from zero to one. It "
+          "is "
+          "up to date even if the update has failed.\n\n"
+          "This is the smallest singular value of the Jacobian after dividing each group of rows "
+          "by "
+          "the root mean square of their lengths. The slowest motion of the task that the joints "
+          "can produce is this much slower than usual, and the torques for an acceleration grow "
+          "with the inverse. The number does not depend on the axes and on the units of the "
+          "task.\n\n"
+          "It cannot tell if all rows of a group become short together, because nothing is left to "
+          "compare them with. This matters for tasks that consist of a single row, such as the "
+          "height of a hand. Then compare ``inertia`` with a limit as well.")
       .def_prop_ro("inertia",
                    [](const AnyTaskDynamics& self) {
                      return self.Visit([](const auto& x, auto) { return ReadOnly(x.inertia()); });

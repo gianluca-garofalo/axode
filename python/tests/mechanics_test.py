@@ -219,18 +219,21 @@ def test_singular_task():
     assert issubclass(axode.SingularityError, RuntimeError)
 
 
+def exact_distance(jacobian, *sizes):
+    """The definition in the documentation, for groups of rows with the given sizes."""
+    groups = np.split(overdot.value(jacobian), np.cumsum(sizes)[:-1])
+    scaled = [group / np.sqrt(np.mean(np.sum(group**2, axis=1))) for group in groups]
+    return np.linalg.svd(np.concatenate(scaled), compute_uv=False)[-1]
+
+
 def test_distance_to_a_singularity():
     equation, jacobian = make_equation(), make_matrix(3, NV, 1)
     task_dynamics = axode.TaskDynamics(3, NV)
     assert task_dynamics.distance_to_singularity == 0
     task_dynamics.update(equation, jacobian)
-    # The definition in the documentation
-    eigenvalues, vectors = np.linalg.eigh(equation.mass_matrix)
-    rows = overdot.value(jacobian) @ vectors / np.sqrt(eigenvalues)
-    rows /= np.linalg.norm(rows, axis=1, keepdims=True)
-    exact = np.linalg.svd(rows, compute_uv=False)[-1]
     distance = task_dynamics.distance_to_singularity
-    assert 0.99 * exact < distance < 1.5 * exact
+    exact = exact_distance(jacobian, 3)
+    assert 0.999 * exact < distance < 1.2 * exact
 
     close = axode.TaskDynamics(3, NV, min_distance_to_singularity=0.99 * distance)
     close.update(equation, jacobian)
@@ -247,6 +250,37 @@ def test_distance_to_a_singularity():
         axode.TaskDynamics(NV + 1, NV)
 
 
+def test_task_with_several_units():
+    equation, jacobian = make_equation(), make_matrix(6, NV, 1)
+    task_dynamics = axode.TaskDynamics(6, NV)
+
+    def distance(*sizes):
+        task = axode.TrackingTask(6, NV, order=1)
+        for rows in np.split(np.arange(6), np.cumsum(sizes)[:-1]):
+            zeros = overdot.constant(np.zeros(len(rows)))
+            task.append(zeros, jacobian[rows], zeros)
+        task_dynamics.update(equation, task)
+        return task_dynamics.distance_to_singularity
+
+    for sizes in ((3, 3), (1, 5), (2, 2, 2)):
+        exact = exact_distance(jacobian, *sizes)
+        assert 0.999 * exact < distance(*sizes) < 1.2 * exact
+    # Six rows are those of a frame
+    task_dynamics.update(equation, jacobian)
+    assert task_dynamics.distance_to_singularity == distance(6) == distance(3, 3)
+
+
+def test_arm_that_is_stretched_out_along_an_axis():
+    equation = axode.EquationOfMotion(np.eye(2), np.zeros((2, 2)), np.zeros(2))
+    task_dynamics = axode.TaskDynamics(2, 2)
+    # The entries of the first row are sines of zero and of pi, that is, zeros and rounding errors
+    for angle in (0, np.pi):
+        jacobian = [[-2 * np.sin(angle), -np.sin(angle)], [2 * np.cos(angle), np.cos(angle)]]
+        with pytest.raises(axode.SingularityError):
+            task_dynamics.update(equation, overdot.constant(jacobian))
+        assert task_dynamics.distance_to_singularity < 1e-15
+
+
 def test_mistakes_with_task_dynamics():
     equation, jacobian = make_equation(), make_matrix(3, NV, 1)
     task_dynamics = axode.TaskDynamics(3, NV)
@@ -258,6 +292,10 @@ def test_mistakes_with_task_dynamics():
         axode.TaskDynamics(3, NV, order=1).update(equation, jacobian)
     with pytest.raises(ValueError, match="jacobian has size 2 x 7 instead of 3 x 7"):
         task_dynamics.update(equation, jacobian[:2])
+    with pytest.raises(ValueError, match="jacobian has size 0 x 7 instead of 3 x 7"):
+        task_dynamics.update(equation, axode.TrackingTask(3, NV, order=1))
+    with pytest.raises(ValueError, match="order of task has to be at least 1, but it is 0"):
+        task_dynamics.update(equation, axode.TrackingTask(3, NV, order=0))
     with pytest.raises(ValueError, match="between 0 and 3, but it is 4"):
         axode.TaskDynamics(3, NV, order=4)
     with pytest.raises(TypeError):

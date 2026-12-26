@@ -67,7 +67,7 @@ in every configuration. This one lets the arm come to rest:
 ```cpp
 axode::TaskDynamics task_dynamics(6, nv, 0.02);
 // In every cycle
-const axode::Status status = task_dynamics.Update(equation, task.jacobian());
+const axode::Status status = task_dynamics.Update(equation, task);
 if (status.ok()) {
   control.Update(task_dynamics, task, v, stiffness, damping, others);
   torques = control.torques();

@@ -75,7 +75,7 @@ struct Example {
     rows.error = SomeMatrix(time, sizes.task, 1, 6);
     rows.jacobian = SomeMatrix(time, sizes.task, sizes.system, 5);
     potential.Add(1.0 + sin(time), SomeMatrix(time, sizes.system, 1, 7));
-    Check(dynamics.Update(equation, task.jacobian()));
+    Check(dynamics.Update(equation, task));
   }
 
   Number<kOrder + 1> time = Time<kOrder + 1>(kTime);
@@ -220,7 +220,7 @@ TEST(EnergyControlTest, LeadsToAPeriodicMotionWithTheDesiredEnergy) {
     rows.jacobian = overdot::Constant(across);
     potential.Clear();
     AddSpring(along * position, along, MatrixXd::Constant(1, 1, kStiffness), potential);
-    Check(dynamics.Update(equation, task.jacobian()));
+    Check(dynamics.Update(equation, task));
     control.Update(dynamics, task, velocity, stiffness, damping, equation, potential,
                    {.desired_energy = 3.0, .energy_gain = 1.0});
     velocity += kStep / kMass * (control.torques() - equation.gravity_torques);
@@ -245,7 +245,7 @@ TEST(EnergyControlTest, TheReferenceOfTheTaskHasToRest) {
     const Index rows = task.rows();
     const MatrixXd gain = MatrixXd::Identity(rows, rows);
     TaskDynamics dynamics(rows, kNv);
-    Check(dynamics.Update(equation, task.jacobian()));
+    Check(dynamics.Update(equation, task));
     TaskRegulation(rows, kNv).Update(dynamics, task, v, gain, gain);
   };
   TrackingTask<1> task(6, kNv);

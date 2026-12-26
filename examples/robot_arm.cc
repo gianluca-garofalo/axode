@@ -117,7 +117,7 @@ int main() {
     // Control: the hand moves as if a spring and a damper connected it with its goal
     task.Clear();
     TrackPose(hand, DesiredPose(t), task);
-    Check(task_dynamics.Update(equation, task.jacobian()));
+    Check(task_dynamics.Update(equation, task));
     damping.Update(task_dynamics.inertia(), stiffness, 1.0);
     // Seven joints can do more than move the hand. Without these torques, the elbow would fall down
     others = equation.gravity_torques - joint_damping.cwiseProduct(v);

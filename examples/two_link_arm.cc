@@ -96,7 +96,7 @@ int main() {
     const auto desired = path(Time<2>(t));  // position, velocity and acceleration
     task.Clear();
     TrackCoordinates(hand.pose.translation().head<2>(), hand.jacobian.topRows<2>(), desired, task);
-    Check(dynamics.Update(equation, task.jacobian()));
+    Check(dynamics.Update(equation, task));
     control.Update(dynamics, task, v, stiffness, damping);
 
     distance = Value(task.error()).norm();

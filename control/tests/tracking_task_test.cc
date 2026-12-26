@@ -22,6 +22,7 @@
 #include <gtest/gtest.h>
 
 #include <limits>
+#include <vector>
 
 namespace axode {
 namespace {
@@ -322,6 +323,31 @@ TEST(TrackingTaskTest, TracksAnyPartOfAPosition) {
   ExpectEqualDerivatives(horizontal.error(), all.error().head(2).eval());
   ExpectEqualDerivatives(horizontal.jacobian(), all.jacobian().topRows(2).eval());
   ExpectEqualDerivatives(horizontal.reference_velocity(), all.reference_velocity().head(2).eval());
+}
+
+TEST(TrackingTaskTest, KnowsWhichRowsHaveTheSameUnit) {
+  const auto sizes = [](const TrackingTask<1>& task) {
+    return std::vector<Index>(task.group_sizes().begin(), task.group_sizes().end());
+  };
+  const MovingFrame<1> frame = SomeFrame<1>(kSize, 1);
+  const Pose<Number<2>> desired = DesiredPose<2>();
+  TrackingTask<1> task(18, kSize);
+  for (int i = 0; i < 2; ++i) {  // also in the second cycle
+    task.Clear();
+    EXPECT_TRUE(task.group_sizes().empty());
+    TrackPose(frame, desired, task);
+    TrackPoint(frame, desired.translation(), task);
+    TrackDirection(frame, kAxis, DesiredDirection<2>(), task);
+    (void)task.Append(0);
+    TrackOrientation(frame, desired.linear(), task);
+    TrackCoordinates(frame.pose.translation().head<1>(), frame.jacobian.topRows<1>(),
+                     desired.translation().head<1>(), task);
+    (void)task.Append(3);
+    EXPECT_EQ(sizes(task), (std::vector<Index>{3, 3, 3, 2, 3, 1, 3}));
+  }
+  TrackingTask<1> other(18, kSize);
+  ChangeVelocity(task, MatrixX<2>(MatrixX<2>::Identity(kSize, kSize)), other);
+  EXPECT_EQ(sizes(other), sizes(task));
 }
 
 TEST(TrackingTaskTest, DoesNotDependOnTheChoiceOfTheVelocity) {

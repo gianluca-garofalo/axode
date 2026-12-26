@@ -20,6 +20,7 @@
 #include <Eigen/Core>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <limits>
 
@@ -63,7 +64,7 @@ template <int kOrder, int kMore>
 TaskDynamics<kOrder> DynamicsOf(const EquationOfMotion<kMore>& equation,
                                 const TrackingTask<kOrder + 1>& task) {
   TaskDynamics<kOrder> dynamics(task.rows(), task.nv());
-  Check(dynamics.Update(equation, task.jacobian()));
+  Check(dynamics.Update(equation, task));
   return dynamics;
 }
 
@@ -351,7 +352,7 @@ TEST(TrackingControlTest, NoticesDynamicsForTheJacobianOfTheFrame) {
     const MovingFrame<1> frame = SomeFrame<1>(kSize, i);
     task.Clear();
     TrackPose(frame, overdot::Constant(test_support::SomePose(0.0, i)), task);
-    Check(dynamics.Update(equation, task.jacobian()));
+    Check(dynamics.Update(equation, task));
     EXPECT_NO_THROW(pd_plus.Update(dynamics, task, v, gain, gain, v));
     EXPECT_NO_THROW(linearization.Update(dynamics, task, v, gain, gain, gain, v));
     Check(dynamics.Update(equation, frame.jacobian));
@@ -362,22 +363,30 @@ TEST(TrackingControlTest, NoticesDynamicsForTheJacobianOfTheFrame) {
   }
 }
 
+// Rounding errors grow there, but the control laws must not take them for another Jacobian
 TEST(TrackingControlTest, WorksCloseToASingularity) {
   const Sizes sizes{7, 3};
   const EquationOfMotion<> equation = SomeEquation<0>(sizes.system);
   const VectorXd v = SomeVelocity<0>(sizes.system);
   const MatrixXd gain = MatrixXd::Identity(sizes.task, sizes.task);
+  TaskDynamics dynamics(sizes.task, sizes.system);
   PdPlus control(sizes.task, sizes.system);
+  double smallest_distance = 1.0;
   for (int i = 0; i < 100; ++i) {
-    MatrixX<1> jacobian = SomeMatrix(Time<1>(kTime), sizes.task, sizes.system, i);
-    jacobian.row(2) = jacobian.row(0) - 2.0 * jacobian.row(1) + 1e-5 * jacobian.row(2);
-    TrackingTask<1> task(sizes.task, sizes.system);
-    TrackingRows<1> rows = task.Append(sizes.task);
-    rows.jacobian = jacobian;
-    rows.error = SomeTask<1>(sizes).error();
-    rows.reference_velocity = SomeTask<1>(sizes).reference_velocity();
-    EXPECT_NO_THROW(control.Update(DynamicsOf<0>(equation, task), task, v, gain, gain, v));
+    for (const double rest : {1e-2, 1e-4, 1e-5, 1e-6}) {
+      MatrixX<1> jacobian = SomeMatrix(Time<1>(kTime), sizes.task, sizes.system, i);
+      jacobian.row(2) = jacobian.row(0) - 2.0 * jacobian.row(1) + rest * jacobian.row(2);
+      TrackingTask<1> task(sizes.task, sizes.system);
+      TrackingRows<1> rows = task.Append(sizes.task);
+      rows.jacobian = jacobian;
+      rows.error = SomeTask<1>(sizes).error();
+      rows.reference_velocity = SomeTask<1>(sizes).reference_velocity();
+      if (!dynamics.Update(equation, task).ok()) continue;
+      smallest_distance = std::min(smallest_distance, dynamics.distance_to_singularity());
+      EXPECT_NO_THROW(control.Update(dynamics, task, v, gain, gain, v));
+    }
   }
+  EXPECT_LT(smallest_distance, 2e-6);
 }
 
 TEST(TrackingControlTest, DoesNotForgetTheMotionsThatTheTaskDoesNotSee) {

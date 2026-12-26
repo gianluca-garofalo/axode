@@ -31,7 +31,7 @@ def compute_torques(q, v, desired_pose):
     equation = dynamics.equation_of_motion
     task.clear()
     axode.track_pose(hand, desired_pose, task)
-    task_dynamics.update(equation, task.jacobian)
+    task_dynamics.update(equation, task)
     # For motions that do not move the hand, such as those of the elbow of an arm with seven joints
     others = equation.gravity_torques - joint_damping * v
     control.update(task_dynamics, task, v, stiffness, damping, others)

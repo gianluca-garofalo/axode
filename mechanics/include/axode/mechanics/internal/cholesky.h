@@ -22,6 +22,9 @@ class Cholesky {
 
   /// See `overdot::SmallestScaledEigenvalue`.
   [[nodiscard]] double smallest_scaled_eigenvalue() const { return smallest_scaled_eigenvalue_; }
+  /// The smallest eigenvalue of `A`, without scaling. It is never too small, and almost exact if it
+  /// is much smaller than the others.
+  [[nodiscard]] double EstimateSmallestEigenvalue();
   /// `L`. The entries above the diagonal have no meaning.
   [[nodiscard]] const Eigen::MatrixXd& l() const { return l_; }
 

@@ -14,6 +14,9 @@
 
 #include <Eigen/Core>
 
+#include <array>
+#include <span>
+
 namespace axode {
 
 /// Equation of motion of a task with the velocity `ẋ = J v`:
@@ -29,7 +32,7 @@ namespace axode {
 /// @code
 /// axode::TaskDynamics task_dynamics(6, nv, 0.02);
 /// // In every cycle
-/// const axode::Status status = task_dynamics.Update(equation, task.jacobian());
+/// const axode::Status status = task_dynamics.Update(equation, task);  // for a `TrackingTask`
 /// @endcode
 ///
 /// All of this needs a Jacobian whose rows are independent. Close to a singular configuration, for
@@ -53,22 +56,37 @@ class TaskDynamics {
   /// Updates fail if the distance to a singularity is smaller than the last argument. By default,
   /// they only fail if rounding errors would spoil the results. A real robot reaches the limits of
   /// its torques long before that, so choose a larger distance for it, and try it in a simulation.
-  /// 0.02 is a good start: an arm is then bent by one to four degrees, and it takes about ten times
-  /// the usual torques or more to accelerate its hand.
+  /// 0.02 is a good start: the elbow of an arm is then bent by about five degrees, and it takes about
+  /// five times the usual torques to accelerate the hand.
   TaskDynamics(Eigen::Index rows, Eigen::Index nv, double min_distance_to_singularity = 1e-6);
 
   /// Fails if the system is too close to a singular configuration. The results then stay the same
   /// as before, and the control laws do not accept them any more until the next successful update.
+  ///
+  /// The task is a `TrackingTask`, or any other type that has the functions `jacobian()` and
+  /// `group_sizes()`. The latter returns how many rows belong together because they have the same
+  /// unit, for example `{3, 3}` for a position and an orientation. The groups only matter for
+  /// `distance_to_singularity`.
+  template <int kMore, typename Task>
+    requires requires(const Task& task) {
+      task.jacobian();
+      std::span<const Eigen::Index>(task.group_sizes());
+    }
+  Status Update(const EquationOfMotion<kMore>& equation, const Task& task) {
+    return UpdateWithGroups(equation, task.jacobian(), task.group_sizes());
+  }
+
+  /// The same for a task that is given by its Jacobian. If there are six rows, they are those of a
+  /// frame, `[velocity of a point; angular velocity]`. All rows of other matrices should have the
+  /// same unit. Otherwise, for example for the position and the angle of a small robot that moves in
+  /// a plane, use a `TrackingTask`.
   template <int kMore, typename Derived>
   Status Update(const EquationOfMotion<kMore>& equation,
                 const Eigen::MatrixBase<Derived>& jacobian) {
-    static_assert(overdot::kOrderOf<Derived> > kOrder,
-                  "the Jacobian has to know its rate of change, that is, one time derivative more "
-                  "than TaskDynamics");
-    internal::RequireSize(jacobian, rows(), nv(), "TaskDynamics: the Jacobian");
-    equation_.Set(equation);
-    internal::CopyCoefficients(jacobian.transpose(), jacobian_transposed_);
-    return Compute();
+    const std::array<Eigen::Index, 2> frame = {3, 3};
+    const std::array<Eigen::Index, 1> all = {jacobian.rows()};
+    return UpdateWithGroups(equation, jacobian,
+                            jacobian.rows() == 6 ? std::span<const Eigen::Index>(frame) : all);
   }
 
   /// The task that consists of the velocity `v` itself, `J = I`. With it, the control laws for
@@ -82,17 +100,18 @@ class TaskDynamics {
     ComputeForIdentity();
   }
 
-  /// How independent the rows of the Jacobian are, from zero in a singular configuration to one. It
-  /// does not depend on units, and it is up to date even if the update has failed.
+  /// How far the system is from a singular configuration of the task, from zero to one. It is up to
+  /// date even if the update has failed.
   ///
-  /// This is the smallest singular value of `J M^(-1/2)` after giving every row the length one. A
-  /// task needs torques that grow with its inverse. The number is an estimate that is never too
-  /// small. It is usually a few percent too large, and rarely more than twice as large.
+  /// This is the smallest singular value of `J` after dividing each group of rows by the root mean
+  /// square of their lengths. So it is small if the joints can hardly move the task in some
+  /// direction. They need high velocities for it, and the torques for an acceleration grow with the
+  /// inverse. The number does not depend on the axes and on the units of the task.
   ///
-  /// Because rows may have different units, it does not notice that a single row becomes short,
-  /// unless only rounding errors are left of it. This happens if an arm is stretched out along one
-  /// of the axes of the task. The entry of this row on the diagonal of `inertia` becomes huge then,
-  /// so check it as well if your task can get there.
+  /// It is not a limit of the torques. They are also large if heavy joints have to replace light
+  /// ones, such as those of a wrist. And if all rows of a group become short together, there is
+  /// nothing to compare them with, which matters for a task that consists of a single row, such as
+  /// the height of a hand. In these cases, compare `inertia` with a limit as well.
   [[nodiscard]] double distance_to_singularity() const { return distance_to_singularity_; }
   /// What the last update returned. It is a failure if there was none.
   [[nodiscard]] const Status& status() const { return status_; }
@@ -114,7 +133,21 @@ class TaskDynamics {
   [[nodiscard]] const MatrixWith<kOrder>& jacobian_inverse() const { return inverse_.numbers(); }
 
  private:
-  Status Compute();
+  template <int kMore, typename Derived>
+  Status UpdateWithGroups(const EquationOfMotion<kMore>& equation,
+                          const Eigen::MatrixBase<Derived>& jacobian,
+                          std::span<const Eigen::Index> group_sizes) {
+    static_assert(overdot::kOrderOf<Derived> > kOrder,
+                  "the Jacobian has to know its rate of change, that is, one time derivative more "
+                  "than TaskDynamics");
+    internal::RequireSize(jacobian, rows(), nv(), "TaskDynamics: the Jacobian");
+    equation_.Set(equation);
+    internal::CopyCoefficients(jacobian.transpose(), jacobian_transposed_);
+    return Compute(group_sizes);
+  }
+
+  Status Compute(std::span<const Eigen::Index> group_sizes);
+  double MeasureDistance(std::span<const Eigen::Index> group_sizes);
   void ComputeForIdentity();
   void Publish();
 
@@ -133,6 +166,7 @@ class TaskDynamics {
   // Workspace
   internal::Cholesky mass_;
   internal::Cholesky mobility_;                      // of the task
+  internal::Cholesky scaled_;                        // J Jᵀ in the unit of each group
   internal::Taylor<Eigen::MatrixXd, kOrder> x_;      // M⁻¹ Jᵀ
   internal::Taylor<Eigen::MatrixXd, kOrder> a_;      // J M⁻¹ Jᵀ
   internal::Taylor<Eigen::MatrixXd, kOrder> total_;  // (J̄ᵀ C - Λ J̇)ᵀ

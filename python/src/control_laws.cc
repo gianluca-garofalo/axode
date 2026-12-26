@@ -52,7 +52,7 @@ of the system is left as it is. This makes the law robust, and safe in contact w
 
     control = axode.PdPlus(6, nv)
     # In every cycle
-    task_dynamics.update(equation, task.jacobian)
+    task_dynamics.update(equation, task)
     control.update(task_dynamics, task, v, stiffness, damping, others)
     robot.send_torques(control.torques)
 

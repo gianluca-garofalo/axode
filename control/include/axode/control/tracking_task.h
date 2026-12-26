@@ -17,6 +17,10 @@
 
 #include <Eigen/Core>
 
+#include <cstddef>
+#include <span>
+#include <vector>
+
 namespace axode {
 
 /// Some rows of a `TrackingTask` that can be filled in.
@@ -61,12 +65,18 @@ class TrackingTask {
   /// A task without rows. It has room for `max_rows` of them, and `nv` is the number of velocities
   /// of the system.
   EIGEN_ALWAYS_INLINE TrackingTask(Eigen::Index max_rows, Eigen::Index nv)
-      : error_(max_rows), jacobian_(max_rows, nv), reference_velocity_(max_rows) {
+      : error_(max_rows),
+        jacobian_(max_rows, nv),
+        reference_velocity_(max_rows),
+        group_sizes_(static_cast<std::size_t>(max_rows)) {
     internal::CheckBinaryCompatibility();
   }
 
   /// Removes all rows.
-  void Clear() { rows_ = 0; }
+  void Clear() {
+    rows_ = 0;
+    num_groups_ = 0;
+  }
   /// Adds rows that consist of zeros, and returns them. Throws `std::invalid_argument` if there is
   /// no room for them.
   ///
@@ -74,6 +84,9 @@ class TrackingTask {
   /// axode::TrackingRows<1> height = task.Append(1);
   /// height.error[0] = z - z_desired;
   /// @endcode
+  ///
+  /// All of them should have the same unit, so that `TaskDynamics` can compare them. Six rows are an
+  /// exception: they are those of a position and of an orientation.
   [[nodiscard]] TrackingRows<kOrder> Append(Eigen::Index rows) {
     internal::Require(0 <= rows && rows <= error_.size() - rows_,
                       "TrackingTask: there is no room for more rows; has Clear() been called?");
@@ -83,6 +96,9 @@ class TrackingTask {
     added.jacobian.setZero();
     added.reference_velocity.setZero();
     rows_ += rows;
+    for (Eigen::Index rest = rows, size = rows == 6 ? 3 : rows; rest > 0; rest -= size) {
+      group_sizes_[num_groups_++] = size;
+    }
     return added;
   }
 
@@ -104,12 +120,19 @@ class TrackingTask {
   [[nodiscard]] Eigen::Map<const VectorWith<kOrder>> reference_velocity() const {
     return {reference_velocity_.data(), rows_};
   }
+  /// How many rows belong together because they have the same unit, for example `{3, 2}` for a point
+  /// and a direction.
+  [[nodiscard]] std::span<const Eigen::Index> group_sizes() const {
+    return {group_sizes_.data(), num_groups_};
+  }
 
  private:
   Eigen::Index rows_ = 0;
+  std::size_t num_groups_ = 0;
   VectorWith<kOrder> error_;
   MatrixWith<kOrder> jacobian_;
   VectorWith<kOrder> reference_velocity_;
+  std::vector<Eigen::Index> group_sizes_;
 };
 
 /// Adds the tracking of any coordinates `x` with the velocity `ẋ = J v`.
@@ -120,6 +143,8 @@ class TrackingTask {
 /// @code
 /// TrackCoordinates(foot.pose.translation().head<2>(), foot.jacobian.topRows<2>(), goal, task);
 /// @endcode
+///
+/// The coordinates should have the same unit. Add others with another call.
 ///
 /// Do not select a part of an orientation. It would no longer be the gradient of an energy, and the
 /// frame can move away from its goal if the error is large. Use `TrackDirection` if the rotation
@@ -325,17 +350,22 @@ void ChangeVelocity(const TrackingTask<kMore>& task,
                     TrackingTask<kOrder>& result) {
   internal::RequireSize(transformation, task.nv(), result.nv(),
                         "ChangeVelocity: the transformation");
-  TrackingRows<kOrder> rows = result.Append(task.rows());
-  rows.error = internal::WithOrder<kOrder>(task.error());
-  rows.reference_velocity = internal::WithOrder<kOrder>(task.reference_velocity());
-  // The product of two matrices of numbers would allocate memory
-  const auto jacobian = task.jacobian();
   const auto& t = internal::Evaluate(transformation);
-  for (Eigen::Index j = 0; j < result.nv(); ++j) {
-    for (Eigen::Index i = 0; i < task.nv(); ++i) {
-      rows.jacobian.col(j) +=
-          internal::WithOrder<kOrder>(jacobian.col(i)) * internal::WithOrder<kOrder>(t.col(j))[i];
+  Eigen::Index first = 0;
+  for (const Eigen::Index size : task.group_sizes()) {
+    TrackingRows<kOrder> rows = result.Append(size);
+    rows.error = internal::WithOrder<kOrder>(task.error().segment(first, size));
+    rows.reference_velocity =
+        internal::WithOrder<kOrder>(task.reference_velocity().segment(first, size));
+    // The product of two matrices of numbers would allocate memory
+    const auto jacobian = task.jacobian().middleRows(first, size);
+    for (Eigen::Index j = 0; j < result.nv(); ++j) {
+      for (Eigen::Index i = 0; i < task.nv(); ++i) {
+        rows.jacobian.col(j) +=
+            internal::WithOrder<kOrder>(jacobian.col(i)) * internal::WithOrder<kOrder>(t.col(j))[i];
+      }
     }
+    first += size;
   }
 }
 

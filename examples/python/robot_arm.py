@@ -76,7 +76,7 @@ def main():
         # Control: the hand moves as if a spring and a damper connected it with its goal
         task.clear()
         axode.track_pose(hand, desired_pose(t), task)
-        task_dynamics.update(equation, task.jacobian)
+        task_dynamics.update(equation, task)
         damping.update(task_dynamics.inertia, STIFFNESS, damping_ratio=1.0)
         # Seven joints can do more than move the hand. Without these torques, the elbow would fall
         others = equation.gravity_torques - JOINT_DAMPING * v

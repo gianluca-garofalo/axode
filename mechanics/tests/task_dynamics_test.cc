@@ -12,14 +12,17 @@
 #include <overdot/number.h>
 #include <overdot/views.h>
 
-#include <Eigen/Cholesky>
 #include <Eigen/Core>
 #include <Eigen/SVD>
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
+#include <numbers>
+#include <span>
 #include <string>
+#include <vector>
 
 namespace axode {
 namespace {
@@ -159,22 +162,43 @@ TEST(TaskDynamicsTest, NamesTheProblemOfSingularConfigurations) {
   }
 }
 
-// Many arms are stretched out along an axis of the world in their zero configuration. Only rounding
-// errors are left of one row then, for example because the cosine of pi / 2 is 6e-17.
-TEST(TaskDynamicsTest, RejectsRowsThatConsistOfRoundingErrors) {
-  const EquationOfMotion equation = SomeEquation<0>(kSize);
-  const MatrixX<1> regular = SomeMatrix(Time<1>(kTime), kTask, kSize, 5);
-  for (const double min_distance : {0.0, 1e-6}) {
-    TaskDynamics dynamics(kTask, kSize, min_distance);
-    MatrixX<1> j = regular;
-    j.row(1) *= 1e-16;
-    EXPECT_FALSE(dynamics.Update(equation, j).ok());
-    EXPECT_EQ(dynamics.distance_to_singularity(), 0.0);
-    // Short rows can have another reason, such as their units
-    j = regular;
-    j.row(1) *= 1e-6;
-    EXPECT_TRUE(dynamics.Update(equation, j).ok());
+/// The Jacobian of the tip of a flat arm with two links of the length one, at rest.
+MatrixX<1> JacobianOfTwoLinks(double q1, double q2) {
+  MatrixXd j(2, 2);
+  j << -std::sin(q1) - std::sin(q1 + q2), -std::sin(q1 + q2),  //
+      std::cos(q1) + std::cos(q1 + q2), std::cos(q1 + q2);
+  return overdot::Constant(j);
+}
+
+// In most robots, the arm is stretched out along an axis of the world for some multiples of a
+// quarter turn. One row of the Jacobian vanishes then, while the others stay independent.
+TEST(TaskDynamicsTest, NoticesAnArmThatIsAlmostStretchedOutInAnyDirection) {
+  const EquationOfMotion equation = SomeEquation<0>(2);
+  TaskDynamics dynamics(2, 2, 0.02);
+  for (const double bend : {1.0, 0.1, 0.01, 1e-4, 1e-8, 0.0}) {
+    // The singular values of `[-e, -e; 2, 1]` for small angles, divided by `sqrt(5 / 2)`
+    const double expected = bend / std::sqrt(5.0) / std::sqrt(2.5);
+    for (int i = 0; i < 16; ++i) {
+      const double direction = i * std::numbers::pi / 8.0;
+      const Status status =
+          dynamics.Update(equation, JacobianOfTwoLinks(direction - bend / 2.0, bend));
+      EXPECT_EQ(status.ok(), bend >= 0.1);
+      EXPECT_NEAR(dynamics.distance_to_singularity(), expected, 0.3 * expected + 1e-8);
+    }
   }
+}
+
+// Only rounding errors are left of the row, for example because the cosine of pi / 2 is 6e-17
+TEST(TaskDynamicsTest, RejectsRowsThatConsistOfRoundingErrors) {
+  TaskDynamics two_rows(2, 2, 0.0);
+  EXPECT_FALSE(
+      two_rows.Update(SomeEquation<0>(2), JacobianOfTwoLinks(0.5 * std::numbers::pi, 0.0)).ok());
+  EXPECT_LT(two_rows.distance_to_singularity(), 1e-15);
+  TaskDynamics one_row(1, kSize, 0.0);
+  const MatrixX<1> j = SomeMatrix(Time<1>(kTime), 1, kSize, 5);
+  EXPECT_TRUE(one_row.Update(SomeEquation<0>(kSize), j).ok());
+  EXPECT_FALSE(one_row.Update(SomeEquation<0>(kSize), MatrixX<1>(1e-16 * j)).ok());
+  EXPECT_EQ(one_row.distance_to_singularity(), 0.0);
 }
 
 TEST(TaskDynamicsTest, KeepsItsResultsIfItFails) {
@@ -200,31 +224,70 @@ TEST(TaskDynamicsTest, AcceptsConfigurationsCloseToASingularity) {
       IsNear(Value(j) * dynamics.jacobian_inverse(), MatrixXd::Identity(kTask, kTask), 1e-5));
 }
 
-// The definition in the documentation, for rows with any units
+/// A task that knows which of its rows have the same unit.
+struct GroupedTask {
+  [[nodiscard]] const MatrixX<1>& jacobian() const { return matrix; }
+  [[nodiscard]] std::span<const Index> group_sizes() const { return sizes; }
+
+  MatrixX<1> matrix;
+  std::vector<Index> sizes;
+};
+
+/// The definition in the documentation.
+double ExactDistance(const GroupedTask& task) {
+  MatrixXd scaled = Value(task.jacobian());
+  Index first = 0;
+  for (const Index size : task.group_sizes()) {
+    auto group = scaled.middleRows(first, size);
+    group *= std::sqrt(static_cast<double>(size)) / group.norm();
+    first += size;
+  }
+  return Eigen::JacobiSVD<MatrixXd>(scaled).singularValues().minCoeff();
+}
+
 TEST(TaskDynamicsTest, MeasuresTheDistanceToASingularity) {
+  constexpr Index kRows = 6;
   const EquationOfMotion equation = SomeEquation<0>(kSize);
-  TaskDynamics dynamics(kTask, kSize);
+  TaskDynamics dynamics(kRows, kSize);
   double smallest = 1.0;
-  for (int i = 0; i < 100; ++i) {
-    MatrixX<1> j = SomeMatrix(Time<1>(kTime), kTask, kSize, i);
-    j.row(2) = j.row(0) - 2.0 * j.row(1) + 0.1 * i * j.row(2);
-    const bool is_successful = dynamics.Update(equation, j).ok();
-    const double distance = dynamics.distance_to_singularity();
-    // `J M^(-1/2)`, up to a rotation
-    const Eigen::LLT<MatrixXd> mass(equation.mass_matrix);
-    const MatrixXd rows = mass.matrixL().solve(Value(j).transpose()).colwise().normalized();
-    const double exact = Eigen::JacobiSVD<MatrixXd>(rows).singularValues().minCoeff();
-    EXPECT_GE(distance, 0.99 * exact - 1e-7);
-    EXPECT_LE(distance, 1.5 * exact + 1e-7);
-    EXPECT_EQ(is_successful, distance > 1e-6);
-    smallest = std::min(smallest, distance);
-    // It does not depend on units
-    j.row(1) *= 1000.0;
-    if (dynamics.Update(equation, j).ok()) {
-      EXPECT_NEAR(dynamics.distance_to_singularity(), distance, 1e-2 * distance);
+  const auto measure = [&](const auto&... task) {
+    const bool is_successful = dynamics.Update(equation, task...).ok();
+    EXPECT_EQ(is_successful, dynamics.distance_to_singularity() > 1e-6);
+    return dynamics.distance_to_singularity();
+  };
+  for (const std::vector<Index>& sizes :
+       {std::vector<Index>{3, 3}, {6}, {1, 2, 3}, {2, 0, 4}, {1, 1, 1, 1, 1, 1}}) {
+    for (int i = 0; i < 100; ++i) {
+      GroupedTask task{SomeMatrix(Time<1>(kTime), kRows, kSize, i), sizes};
+      task.matrix.row(5) =
+          task.matrix.row(0) - 2.0 * task.matrix.row(3) + 0.02 * i * task.matrix.row(5);
+      const double exact = ExactDistance(task);
+      const double distance = measure(task);
+      EXPECT_GE(distance, (1.0 - 1e-9) * exact - 1e-7);
+      EXPECT_LE(distance, 1.2 * exact + 1e-7);
+      smallest = std::min(smallest, distance);
+      // It does not depend on the units of the groups
+      task.matrix.topRows(sizes[0]) *= 1000.0;
+      EXPECT_NEAR(measure(task), distance, 1e-9 + 1e-6 * distance);
     }
   }
   EXPECT_LT(smallest, 1e-6);
+  // Six rows are those of a frame, and all others have the same unit
+  const GroupedTask frame{SomeMatrix(Time<1>(kTime), kRows, kSize, 1), {3, 3}};
+  EXPECT_EQ(measure(frame.matrix), measure(frame));
+  const GroupedTask others{SomeMatrix(Time<1>(kTime), kTask, kSize, 1), {kTask}};
+  TaskDynamics a(kTask, kSize);
+  TaskDynamics b(kTask, kSize);
+  Check(a.Update(equation, others));
+  Check(b.Update(equation, others.matrix));
+  EXPECT_EQ(a.distance_to_singularity(), b.distance_to_singularity());
+}
+
+TEST(TaskDynamicsTest, TaskWithoutRowsIsNeverSingular) {
+  TaskDynamics dynamics(0, kSize, 0.5);
+  EXPECT_TRUE(dynamics.Update(SomeEquation<0>(kSize), MatrixX<1>(0, kSize)).ok());
+  EXPECT_TRUE(dynamics.Update(SomeEquation<0>(kSize), GroupedTask{MatrixX<1>(0, kSize), {}}).ok());
+  EXPECT_EQ(dynamics.distance_to_singularity(), 1.0);
 }
 
 TEST(TaskDynamicsTest, KeepsTheChosenDistanceToSingularities) {
@@ -260,6 +323,10 @@ TEST(TaskDynamicsTest, RejectsWrongSizes) {
   const EquationOfMotion equation = SomeEquation<0>(kSize);
   ExpectMessage("TaskDynamics: the Jacobian has size 2 x 2 instead of 3 x 7",
                 [&] { (void)dynamics.Update(equation, MatrixX<1>(MatrixX<1>::Zero(2, 2))); });
+  ExpectMessage("the sizes of the groups do not fit the number of rows", [&] {
+    (void)dynamics.Update(equation,
+                          GroupedTask{MatrixX<1>(MatrixX<1>::Zero(kTask, kSize)), {2, 2}});
+  });
   ExpectMessage("one row per velocity", [&] { dynamics.Update(equation); });
   ExpectMessage("more rows than the system has velocities",
                 [] { (void)TaskDynamics(kSize + 1, kSize); });

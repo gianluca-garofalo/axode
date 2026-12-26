@@ -92,7 +92,7 @@ void Controller::Update(double t, const Eigen::Ref<const VectorXd>& q,
   TrackPose(hand_, DesiredPose(t), task_);
   // These torques carry the weight of the arm and slow it down
   others_ = equation.gravity_torques - joint_damping_.cwiseProduct(v);
-  if (!task_dynamics_.Update(equation, task_.jacobian()).ok()) {
+  if (!task_dynamics_.Update(equation, task_).ok()) {
     // The hand cannot move in all directions. The arm comes to rest instead of following the pose
     torques_ = others_;
     return;
