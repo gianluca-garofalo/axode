@@ -138,7 +138,8 @@ cmake --preset release && cmake --build --preset release && ctest --preset relea
 The tests need GoogleTest. On four cores, they take about six minutes to compile, with up to 2.5 GB of
 memory per core. They run on Linux with GCC 11 to 14, with Clang 16, 18 and 20 and also with its library
 libc++, with Eigen 3.4 and 5, and on processors of the types x86-64, with and without vector
-instructions, and 64-bit ARM. For macOS, and for Windows with MinGW-w64, Axode was only compiled.
+instructions, and 64-bit ARM. For Windows, they were only tried with MinGW-w64 and Wine, and for macOS,
+they were only compiled.
 
 ## Status
 

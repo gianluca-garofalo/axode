@@ -55,9 +55,12 @@ cmake --install build/install --prefix ~/libraries
 Projects find it with `-DCMAKE_PREFIX_PATH=$HOME/libraries`. If Overdot was not installed before, it was
 downloaded, and is installed as well.
 
-A program that is built without CMake needs the folder of headers of every part that it uses, and of those
-that they need: `include/axode-spatial`, `include/axode-mechanics` and so on. In return, a missing part is
-noticed at once. The compiler of Visual Studio also needs the options `/std:c++20` and `/utf-8`.
+A program that is built without CMake needs C++20 and the folder of headers of every part that it uses, and
+of those that they need: `include/axode-spatial`, `include/axode-mechanics` and so on. In return, a missing
+part is noticed at once. On Windows, it also needs the options `/utf-8` and `/bigobj` for the compiler of
+Visual Studio, or `-Wa,-mbig-obj` for MinGW-w64. Before version 14.2, GCC for Windows also needs
+`-fno-ipa-ra`, because it can silently produce
+[wrong code](https://gcc.gnu.org/bugzilla/show_bug.cgi?id=115049) without it.
 
 | Option | Effect |
 |---|---|

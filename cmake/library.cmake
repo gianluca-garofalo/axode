@@ -3,7 +3,7 @@
 # Warnings for the sources of this repository; nothing here leaks to its users
 add_library(axode_warnings INTERFACE)
 if(MSVC)
-  target_compile_options(axode_warnings INTERFACE /W4 /permissive- /bigobj)
+  target_compile_options(axode_warnings INTERFACE /W4 /permissive-)
 else()
   target_compile_options(
     axode_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion
@@ -63,8 +63,19 @@ function(axode_add_library part)
   target_sources(${target} ${scope} FILE_SET HEADERS BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
                                     FILES ${ARG_HEADERS})
   target_compile_features(${target} ${scope} cxx_std_20)
-  # Otherwise, MSVC does not know the Greek letters in comments and can miss the end of a line
-  target_compile_options(${target} ${scope} "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>")
+  set(mingw "$<AND:$<PLATFORM_ID:Windows>,$<COMPILE_LANG_AND_ID:CXX,GNU>>")
+  target_compile_options(
+    ${target}
+    ${scope}
+    # Otherwise, MSVC does not know the Greek letters in comments and can miss the end of a line
+    "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>"
+    # Without optimization, even small programs have more functions than an object file for Windows
+    # can contain by default
+    "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/bigobj>"
+    "$<${mingw}:-Wa,-mbig-obj>"
+    # Before version 14.2, GCC for Windows can silently produce wrong code if several files use the
+    # same inline functions: https://gcc.gnu.org/bugzilla/show_bug.cgi?id=115049
+    "$<$<AND:${mingw},$<VERSION_LESS:$<CXX_COMPILER_VERSION>,14.2>>:-fno-ipa-ra>")
   target_link_libraries(${target} ${scope} ${ARG_NEEDS})
   # Without an operating system, Eigen does not notice that the compiler can reserve memory on the
   # stack. It would take the heap for the intermediate results of its calculations
