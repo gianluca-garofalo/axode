@@ -180,6 +180,18 @@ TEST(UrdfTest, NumbersCanBeWrittenInDifferentWays) {
   EXPECT_EQ(model.FindFrame("b").offset.translation(), Vector3d(1.5, -0.25, 0.4));
 }
 
+TEST(UrdfTest, OnlyTheDirectionOfAnAxisMatters) {
+  // Even if the square of its length is too large or too small for a number
+  for (const std::string length : {"1e-5", "1", "1e200"}) {
+    const RobotModel model = ParseUrdf(OneJoint(
+        "1.1", "revolute",
+        "<axis xyz=\"0 " + length + " 0\"/> <origin quat_xyzw=\"0 0 " + length + " 0\"/>"));
+    const Body& body = model.FindBody("b");
+    EXPECT_EQ(body.joint.Twists().col(0).tail<3>(), Vector3d::UnitY()) << length;
+    EXPECT_EQ(body.placement.linear().diagonal(), Vector3d(-1.0, -1.0, 1.0)) << length;
+  }
+}
+
 TEST(UrdfTest, NumbersDoNotDependOnTheLanguageOfTheUser) {
   const std::locale previous =
       std::locale::global(std::locale(std::locale::classic(), new DecimalComma));

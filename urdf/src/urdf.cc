@@ -205,9 +205,11 @@ Matrix3d ReadRotation(const XMLElement& origin) {
   // Other programs ignore the quaternion if the version is lower, and would see another robot
   if (VersionOf(origin) < 1.1) Fail(origin, "needs <robot version=\"1.1\"> to use 'quat_xyzw'");
   if (origin.Attribute("rpy") != nullptr) Fail(origin, "has both 'rpy' and 'quat_xyzw'");
-  const Eigen::Quaterniond quaternion(ReadNumbers<4>(origin, "quat_xyzw"));
-  if (quaternion.norm() < 1e-9) Fail(origin, "has a quaternion of length zero");
-  return quaternion.normalized().toRotationMatrix();
+  const Eigen::Vector4d quaternion = ReadNumbers<4>(origin, "quat_xyzw");
+  const double size = quaternion.lpNorm<Eigen::Infinity>();
+  if (size < 1e-9) Fail(origin, "has a quaternion of length zero");
+  // The division avoids the square of a huge number
+  return Eigen::Quaterniond(quaternion / size).normalized().toRotationMatrix();
 }
 
 Pose<double> ReadOrigin(const XMLElement& parent) {
@@ -249,7 +251,9 @@ Joint ReadJoint(const XMLElement& element, const std::string& type) {
   if (const XMLElement* const node = element.FirstChildElement("axis")) {
     CheckSpelling(*node, {}, {"xyz"});
     axis = ReadNumbers<3>(*node, "xyz");
-    if (axis.norm() < 1e-9) Fail(*node, "must not be zero");
+    const double size = axis.lpNorm<Eigen::Infinity>();
+    if (size < 1e-9) Fail(*node, "must not be zero");
+    axis /= size;  // avoids the square of a huge number
   }
   if (type == "planar") return Joint::Planar(axis);
   if (type == "prismatic") return Joint::Prismatic(axis);
