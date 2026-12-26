@@ -246,7 +246,8 @@ their inertias, if they are given in the same frame::
 void AddBody(nb::module_& m) {
   nb::class_<BodyId> body_id(
       m, "BodyId",
-      "Identifies a body of a ``RobotModel``.\n\n"
+      "Identifies a body of a ``RobotModel``. It equals ``Body.id``, but never the ``Body`` "
+      "itself.\n\n"
       "It remembers its model, so a body of one robot cannot be mistaken for one of another. A "
       "model that is made from another one has its own bodies as well: find them there by their "
       "names. ``BodyId.WORLD`` is the body that does not move, and belongs to every model.");
@@ -453,7 +454,8 @@ in which they were described. A joint that follows another one has no entry of i
       .def("find_frame", &RobotModel::FindFrame, "name"_a, kPartOfModel,
            "The frame with the given name, which can be the one of a body. Raises ``ValueError`` "
            "if there is none.")
-      .def("has_frame", &RobotModel::HasFrame, "name"_a)
+      .def("has_frame", &RobotModel::HasFrame, "name"_a,
+           "Whether there is a frame with the given name, which can be the one of a body.")
       .def("is_ancestor", &RobotModel::IsAncestor, "ancestor"_a, "descendant"_a,
            "Whether ``ancestor`` is the body itself or lies between it and the world.")
       .def("leaves", &RobotModel::Leaves, "The bodies without children.")

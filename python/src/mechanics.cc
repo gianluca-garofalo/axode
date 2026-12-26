@@ -497,7 +497,7 @@ locked inertia, and the result are the reduced Euler-Lagrange equations.)")
                               [&](const auto& equation) { decoupled.Update(equation); });
             });
           },
-          "equation"_a)
+          "equation"_a, "The equation may know more than ``order`` time derivatives.")
       .def_prop_ro(
           "equation_of_motion",
           [](const AnyDecoupledEquationOfMotion& self) {
