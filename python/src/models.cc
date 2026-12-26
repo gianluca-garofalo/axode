@@ -492,7 +492,8 @@ in which they were described. A joint that follows another one has no entry of i
            "The ten parameters of a body begin at its ``parameter_index``.")
       .def("neutral_configuration", &RobotModel::NeutralConfiguration,
            "The configuration in which every body is at its placement: all coordinates are zero, "
-           "and the quaternions are ``(1, 0, 0, 0)``.")
+           "and the quaternions are ``(1, 0, 0, 0)``.\n\n"
+           "It can be outside of the limits. Some arms, for example, cannot be stretched out.")
       .def(
           "integrate",
           [](const RobotModel& self, const VectorXd& q, const VectorXd& v, double duration) {

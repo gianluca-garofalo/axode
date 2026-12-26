@@ -303,7 +303,8 @@ class RobotModel {  // NOLINT(cppcoreguidelines-special-member-functions): movin
   // --- Configurations -------------------------------------------------------------------------
 
   /// The configuration in which every body is at its placement: all coordinates are zero, and the
-  /// quaternions are `(1, 0, 0, 0)`.
+  /// quaternions are `(1, 0, 0, 0)`. It can be outside of the limits. Some arms, for example, cannot
+  /// be stretched out.
   [[nodiscard]] Eigen::VectorXd NeutralConfiguration() const;
   /// A random configuration, uniformly distributed between the position limits and over all
   /// orientations. The range is one turn wide if a limit is missing, and it is [-π, π] without
