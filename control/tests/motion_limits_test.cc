@@ -82,9 +82,8 @@ TEST(LimitMotionTest, APositionIsOnlyNeededWhereThereIsALimit) {
 }
 
 // Pushing a joint against its limit with the largest acceleration that is allowed
-TEST(LimitMotionTest, LimitsHoldIfTheAccelerationRespectsThem) {
+void ExpectLimitsToHold(double step) {
   const VectorXd limit = VectorXd::Ones(1);
-  constexpr double kStep = 1e-3;
   for (const double fastest : {0.7, 1.9, kUnbounded}) {
     LinearConstraints<1> on_velocity(1, 1);
     LinearConstraints<> on_acceleration(1, 1);
@@ -96,13 +95,45 @@ TEST(LimitMotionTest, LimitsHoldIfTheAccelerationRespectsThem) {
                   4.0, on_velocity);
       on_acceleration.Clear();
       Differentiate(on_velocity, v, 9.0, 0, on_acceleration);
-      v += kStep * on_acceleration.upper().cwiseMin(100.0);
-      q += kStep * v;
+      v += step * on_acceleration.upper().cwiseMin(100.0);
+      q += step * v;
       ASSERT_LE(q[0], 1.0);
       ASSERT_LE(v[0], fastest);
     }
     EXPECT_NEAR(q[0], 1.0, 1e-5);
   }
+}
+
+TEST(LimitMotionTest, LimitsHoldIfTheAccelerationRespectsThem) {
+  ExpectLimitsToHold(1e-3);
+  ExpectLimitsToHold(1.0 / (4.0 + 9.0));  // the longest time step for these rates
+}
+
+// Limits that contradict each other make a solver fail, for example if a joint is pushed beyond
+// them: https://github.com/stephane-caron/pink/issues/206
+TEST(LimitMotionTest, AlwaysLeavesAnAcceleration) {
+  LinearConstraints<1> on_velocity(4, 4);
+  LinearConstraints<> on_acceleration(4, 4);
+  for (int i = 0; i < 100; ++i) {
+    const Vector4d q = 2.0 * SomeMatrix(0.0, 4, 1, i);
+    const Vector4d v = 20.0 * SomeMatrix(0.0, 4, 1, i + 1);
+    const Vector4d range = SomeMatrix(0.0, 4, 1, i + 2).cwiseAbs();
+    const Vector4d velocity_limits = SomeMatrix(0.0, 4, 1, i + 3).cwiseAbs();
+    on_velocity.Clear();
+    LimitMotion(overdot::WithDerivatives(q, v), -range, range, velocity_limits, kRate, on_velocity);
+    on_acceleration.Clear();
+    Differentiate(on_velocity, v, 2.0 * kRate, 0, on_acceleration);
+    EXPECT_TRUE((on_acceleration.lower().array() <= on_acceleration.upper().array()).all());
+  }
+  // A joint that is much too fast has to brake with 95 before its upper limit, although its lower
+  // limit, which is far away, asks for less than 60
+  const VectorXd one = VectorXd::Ones(1);
+  LinearConstraints<1> fast(1, 1);
+  LimitMotion(overdot::WithDerivatives(0.95 * one, 5.0 * one), -one, one, one, 10.0, fast);
+  LinearConstraints<> braking(1, 1);
+  Differentiate(fast, 5.0 * one, 10.0, 0, braking);
+  EXPECT_NEAR(braking.upper()[0], -10.0 * 5.0 + 10.0 * (0.5 - 5.0), 1e-12);
+  EXPECT_EQ(braking.lower()[0], braking.upper()[0]);
 }
 
 TEST(LimitMotionTest, RejectsImpossibleLimits) {

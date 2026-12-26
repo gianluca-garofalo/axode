@@ -199,6 +199,13 @@ void AddConstraints(const LinearConstraints<kMore>& constraints, Eigen::Index fi
 /// a control loop, this needs a time step of at most `1 / a`. If a bound is violated from the
 /// beginning, the violation decays with this rate. An equality remains an equality.
 ///
+/// The constraints of `LimitMotion` and `AvoidCollision` already contain a rate `b`. Then `a` should
+/// not be smaller than `b`, and the time step may be at most `1 / (a + b)`.
+///
+/// If the bounds on `x` approach each other faster than with this rate, those on `ẋ` contradict each
+/// other, for example while somebody pushes a joint out of its range faster than its limit permits.
+/// Then only the bound counts that `A x` violates or is closer to.
+///
 /// The constraints on `x` have to know one time derivative more than the result.
 template <int kMore, typename Derived, int kOrder>
 void Differentiate(const LinearConstraints<kMore>& constraints, const Eigen::MatrixBase<Derived>& x,
@@ -404,6 +411,16 @@ void Differentiate(const LinearConstraints<kMore>& constraints, const Eigen::Mat
     }
     if (!std::isinf(upper[i].value())) {
       rows.upper[i] = internal::RateAndDecay<kOrder>(upper[i], rate) - drift;
+    }
+    // Bounds that approach each other too fast permit nothing. Then only the closer one counts
+    if (lower[i] <= upper[i] && rows.lower[i] > rows.upper[i]) {
+      const double value =
+          internal::WithOrder<0>(matrix.row(i).transpose()).dot(internal::WithOrder<0>(variables));
+      if (2.0 * value > lower[i].value() + upper[i].value()) {
+        rows.lower[i] = rows.upper[i];
+      } else {
+        rows.upper[i] = rows.lower[i];
+      }
     }
   }
   rows.matrix.middleCols(first_variable, size) = internal::WithOrder<kOrder>(matrix);

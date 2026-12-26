@@ -25,6 +25,9 @@ namespace axode {
 /// loop, this needs a time step of at most `1 / a`. A joint that is out of its range moves back, but
 /// not faster than permitted. So there always is a velocity that satisfies these constraints.
 ///
+/// The joint may have to brake with `a * velocity_limits`. If the motors are not able to do that,
+/// choose a smaller rate.
+///
 /// @code
 /// axode::LinearConstraints constraints(nv, nv);
 /// // In every cycle

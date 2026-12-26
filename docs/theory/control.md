@@ -183,10 +183,15 @@ A \dot x \leq \dot b - \dot A x + a\,(b - A x)
 
 Then $d$ never becomes negative, and if it is negative at the beginning, it goes to zero
 (`Differentiate`). This idea is known as a control barrier function [ACENST19]. Limits of joint positions
-are the case $A = 1$ and lead to $a (\underline q - q) \leq \dot q \leq a (\overline q - q)$. Applied a
-second time, it gives a constraint on the acceleration. If the velocity has limits as well, neither bound
-goes beyond them (`LimitMotion`). A joint that is out of its range then returns as fast as permitted, and
-the constraints never contradict each other.
+are the case $A = 1$ and lead to $a (\underline q - q) \leq \dot q \leq a (\overline q - q)$. If the velocity
+has limits as well, neither bound goes beyond them (`LimitMotion`). A joint that is out of its range then
+returns as fast as permitted, and the constraints never contradict each other.
+
+Applied a second time with a rate $b \geq a$, it gives a constraint on the acceleration. With
+$z = \dot d + a\,d$, this is $\dot z \geq -b\,z$, and a control loop keeps $d \geq 0$ and $z \geq 0$ if its
+time step is at most $1 / (a + b)$. The bounds on the acceleration can contradict each other if a joint
+is too fast, because the bound $a (\overline q - q)$ then approaches the other one fast. In this case,
+only the closer one counts.
 
 **From one variable to another.** With $\dot v = M^{-1} (\tau - C v - g)$, a constraint on the acceleration
 becomes one on the torques (`Substitute`).
