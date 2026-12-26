@@ -14,6 +14,7 @@
 #include <Eigen/Core>
 
 #include <cstddef>
+#include <type_traits>
 #include <vector>
 
 namespace axode {
@@ -47,7 +48,8 @@ class InverseDynamics {
   /// At rest in the neutral configuration.
   explicit InverseDynamics(RobotModel model);
 
-  /// For a plain configuration, velocity and acceleration; only without time derivatives.
+  /// For a plain configuration, velocity and acceleration; only without time derivatives. Zeros for
+  /// `v` and `a` give the torques that compensate gravity.
   ///
   /// Quaternions are normalized. Throws `std::invalid_argument` if one of them has the length zero,
   /// or if a number is not finite; then nothing changes.
@@ -60,12 +62,18 @@ class InverseDynamics {
   /// The same for a velocity that knows at least `kOrder + 1` time derivatives.
   template <typename Configuration, typename Velocity>
   void Update(const Eigen::MatrixBase<Configuration>& q, const Eigen::MatrixBase<Velocity>& v) {
+    static_assert(kOrder > 0 || !std::is_same_v<typename Velocity::Scalar, double>,
+                  "the torques also depend on the acceleration: use Update(q, v, a). Zeros for v "
+                  "and a give the torques of gravity");
     state_.Set(q, v);
     Compute();
   }
   /// The same for a configuration that knows at least `kOrder + 2` time derivatives.
   template <typename Derived>
   void Update(const Eigen::MatrixBase<Derived>& q) {
+    static_assert(kOrder > 0 || !std::is_same_v<typename Derived::Scalar, double>,
+                  "the torques also depend on the velocity and the acceleration: use "
+                  "Update(q, v, a). Zeros for v and a give the torques of gravity");
     state_.Set(q);
     Compute();
   }

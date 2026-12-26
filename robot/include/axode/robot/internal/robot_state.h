@@ -70,8 +70,11 @@ class RobotState {
   void Set(const Eigen::MatrixBase<Derived>& q) {
     EIGEN_STATIC_ASSERT_VECTOR_ONLY(Derived);
     if constexpr (std::is_same_v<typename Derived::Scalar, double>) {
-      static_assert(kOrder == 0,
+      static_assert(kOrder != 1,
                     "a plain configuration does not tell how it changes: use Update(q, v)");
+      static_assert(kOrder < 2,
+                    "a plain configuration does not tell how it changes: use Update(q, v, a), or "
+                    "Update(q, WithDerivatives(v, a, ...)) if more derivatives are needed");
       PrepareConfiguration(q);
     } else {
       static_assert(overdot::kOrderOf<Derived> >= kOrder,

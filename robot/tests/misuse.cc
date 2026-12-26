@@ -69,7 +69,11 @@ void Function() { Kinematics<3>(kModel).Update(kPlain, kKnownRate); }
 const auto& kResult = Kinematics<0>(kModel).velocity();
 #endif
 
-#ifdef INVERSE_DYNAMICS_WITHOUT_AN_ACCELERATION  // a plain velocity does not tell how it changes
+#ifdef INVERSE_DYNAMICS_OF_A_PLAIN_CONFIGURATION  // use Update.q, v, a.. Zeros .* torques of gravity
+void Function() { InverseDynamics(kModel).Update(kPlain); }
+#endif
+
+#ifdef INVERSE_DYNAMICS_WITHOUT_AN_ACCELERATION  // use Update.q, v, a.. Zeros .* torques of gravity
 void Function() { InverseDynamics(kModel).Update(kPlain, kPlain); }
 #endif
 
