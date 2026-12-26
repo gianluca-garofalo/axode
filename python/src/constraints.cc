@@ -293,6 +293,13 @@ For the rate ``a > 0``, they are:
 a control loop, this needs a time step of at most ``1 / a``. If a bound is violated from the
 beginning, the violation decays with this rate. An equality remains an equality.
 
+The constraints of ``limit_motion`` and ``avoid_collision`` already contain a rate ``b``. Then ``a``
+should not be smaller than ``b``, and the time step may be at most ``1 / (a + b)``.
+
+If the bounds on ``x`` approach each other faster than with this rate, those on ``dx`` contradict
+each other, for example while somebody pushes a joint out of its range faster than its limit permits.
+Then only the bound counts that ``A @ x`` violates or is closer to.
+
 The constraints on ``x`` have to know one time derivative more than the result.)");
   m.def(
       "substitute",

@@ -255,8 +255,7 @@ which contain those of the deviation, are the feedforward for the inner one::
               feedback.Update(gains, FromPython<VectorXd, k>(error, "error"), deviation);
             });
           },
-          "gains"_a, "error"_a, "deviation"_a,
-          "The deviation must not be negative, and it must be positive if there is no lower limit.")
+          "gains"_a, "error"_a, "deviation"_a, "The deviation must not be negative.")
       .def_prop_ro(
           "size",
           [](const AnyAdaptiveFeedback& self) {

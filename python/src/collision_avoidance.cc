@@ -61,8 +61,8 @@ void AddCapsule(nb::module_& m) {
       },
       "points"_a,
       "A capsule that contains all given points, one per row, such as the vertices of a mesh.\n\n"
-      "Its axis has the direction in which the points are spread most, and it is not longer than "
-      "necessary.");
+      "Its axis has one of the three principal directions of the points, the one that leads to the "
+      "smallest volume, and it is not longer than necessary.");
 }
 
 void AddBodyDistance(nb::module_& m) {
