@@ -56,7 +56,7 @@ double TaskDynamics<kOrder>::MeasureDistance(std::span<const Index> group_sizes)
     sum_.middleCols(first, size) /= std::sqrt(mean);
     first += size;
   }
-  return scaled_.Compute(sum_) ? std::sqrt(scaled_.EstimateSmallestEigenvalue()) : 0.0;
+  return std::sqrt(scaled_.ComputeSmallestEigenvalue(sum_));
 }
 
 // In terms of the coefficients of Taylor series, the product of two matrices A and B is Σ Aᵢ Bₖ₋ᵢ,

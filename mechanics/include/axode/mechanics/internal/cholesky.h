@@ -22,9 +22,10 @@ class Cholesky {
 
   /// See `overdot::SmallestScaledEigenvalue`.
   [[nodiscard]] double smallest_scaled_eigenvalue() const { return smallest_scaled_eigenvalue_; }
-  /// The smallest eigenvalue of `A`, without scaling. It is never too small, and almost exact if it
-  /// is much smaller than the others.
-  [[nodiscard]] double EstimateSmallestEigenvalue();
+  /// Decomposes the matrix and returns its smallest eigenvalue, without scaling. The result is never
+  /// too small, and almost exact if it is much smaller than the others. It is zero if the matrix is
+  /// not positive definite, apart from rounding errors, or contains NaN.
+  [[nodiscard]] double ComputeSmallestEigenvalue(const Eigen::MatrixXd& a);
   /// `L`. The entries above the diagonal have no meaning.
   [[nodiscard]] const Eigen::MatrixXd& l() const { return l_; }
 
@@ -36,6 +37,8 @@ class Cholesky {
   void SolveUpper(Eigen::VectorXd& x) const;
 
  private:
+  double EstimateSmallestEigenvalue();
+
   double smallest_scaled_eigenvalue_ = 0.0;
   Eigen::MatrixXd l_;
   Eigen::Matrix<double, Eigen::Dynamic, 3> workspace_;

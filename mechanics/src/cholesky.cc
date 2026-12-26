@@ -17,6 +17,14 @@ bool Cholesky::Compute(const Eigen::MatrixXd& a) {
          10.0 * static_cast<double>(a.rows()) * std::numeric_limits<double>::epsilon();
 }
 
+double Cholesky::ComputeSmallestEigenvalue(const Eigen::MatrixXd& a) {
+  l_ = a;
+  if (Eigen::LLT<Eigen::Ref<Eigen::MatrixXd>>(l_).info() != Eigen::Success) return 0.0;
+  const double smallest = EstimateSmallestEigenvalue();
+  // This comparison is also false for NaN
+  return smallest > a.trace() * std::numeric_limits<double>::epsilon() * 10.0 ? smallest : 0.0;
+}
+
 double Cholesky::EstimateSmallestEigenvalue() {
   const Eigen::Index size = l_.rows();
   if (size == 0) return 1.0;
