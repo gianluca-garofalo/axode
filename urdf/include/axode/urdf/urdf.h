@@ -18,7 +18,8 @@ namespace axode {
 /// What a URDF file does not say, or what a program may want to be different.
 struct UrdfOptions {
   /// The joint between the world and the root link, for example `Joint::Free()` for a robot that
-  /// can move around. A root link with the name `world` is the world itself and needs no joint.
+  /// can move around. A root link with the name `world` is the world itself. It needs no joint, and
+  /// its inertia does not matter.
   Joint root_joint = {};
   /// Whether links that are fixed to each other become a single body, see `MergeFixedJoints`. The
   /// names of all links stay available as frames.
@@ -49,8 +50,13 @@ namespace internal {
 /// both. The joint between the world and the root link gets the name `root_joint`. The type
 /// `planar` leaves open what the coordinates mean; they are the ones of `Joint::Planar`.
 ///
-/// Joints for which the file gives no `<limit>` have none. If there is one that does not mention
-/// `lower` or `upper`, these are zero, as the format says.
+/// The joints of a link are numbered in the order of the file, each one followed by all joints
+/// behind it. Other programs may sort them by name, so use the names to exchange configurations.
+///
+/// Joints for which the file gives no `<limit>` have none, and those of the type `continuous` never
+/// have position limits. If there is a `<limit>` that does not mention `lower` or `upper`, these
+/// are zero, as the format says. Zeros count as well, although many files from CAD programs contain
+/// `effort="0"` and `velocity="0"` only because nobody has chosen these limits.
 ///
 /// A joint with the element `<mimic>` follows another one and has no degree of freedom of its own,
 /// see `Body`. Its `<limit>` is ignored: in most files, it is only a copy of the one of the other
@@ -58,8 +64,9 @@ namespace internal {
 ///
 /// Shapes, materials, transmissions, and the damping and friction of joints are ignored, and so are
 /// extensions of the format. An unknown name that is similar to a known one, such as `<inertail>`
-/// or `<limits>`, counts as a mistake and not as an extension. The exception is an attribute next to
-/// the right one, for example `iyx` if there is also `ixy`.
+/// or `<limits>`, counts as a mistake and not as an extension. The exception is an attribute next
+/// to the right one, for example `iyx` if there is also `ixy`. A file for the program xacro has to
+/// be converted to URDF first, because its elements would be ignored as well.
 ///
 /// Throws `ModelError` if the text does not describe a robot. The message contains the number of
 /// the line with the mistake.
