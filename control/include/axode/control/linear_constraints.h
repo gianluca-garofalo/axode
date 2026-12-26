@@ -164,7 +164,7 @@ void KeepAtRest(const Eigen::MatrixBase<Jacobian>& jacobian,
                 LinearConstraints<kOrder>& constraints);
 
 /// How much the variables `x` violate a constraint, at most. It is zero if they satisfy all of them,
-/// and infinite if they contain NaN.
+/// and infinite if a variable is not finite or a bound is NaN.
 ///
 /// This is a good last check of what a solver returns before it moves a robot. Solvers have a
 /// tolerance, and some return their last guess if there is no solution or not enough time.
@@ -324,15 +324,14 @@ double LargestViolation(const LinearConstraints<kOrder>& constraints,
   const auto& evaluated_x = internal::Evaluate(x);
   const auto& variables = internal::WithOrder<0>(evaluated_x);
   const auto matrix = constraints.matrix();
+  if (!variables.allFinite()) return kUnbounded;
   double result = 0.0;
   for (Eigen::Index i = 0; i < constraints.rows(); ++i) {
     const double value = internal::WithOrder<0>(matrix.row(i)).dot(variables);
-    const double lower = internal::CoefficientOf(constraints.lower()[i], 0);
-    const double upper = internal::CoefficientOf(constraints.upper()[i], 0);
-    if (value >= lower && value <= upper) continue;
-    const double violation = std::max(lower - value, value - upper);
-    if (std::isnan(violation)) return kUnbounded;
-    result = std::max(result, violation);
+    const double below = internal::CoefficientOf(constraints.lower()[i], 0) - value;
+    const double above = value - internal::CoefficientOf(constraints.upper()[i], 0);
+    if (std::isnan(below) || std::isnan(above)) return kUnbounded;
+    result = std::max({result, below, above});
   }
   return result;
 }

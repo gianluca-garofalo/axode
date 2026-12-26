@@ -174,6 +174,24 @@ TEST(LinearConstraintsTest, KnowHowMuchTheyAreViolated) {
                 [&] { (void)LargestViolation(constraints, Vector3d::Zero()); });
 }
 
+// Some solvers return NaN without a message: https://github.com/kevinzakka/mink/issues/104
+TEST(LinearConstraintsTest, AreViolatedByEverythingThatIsNotFinite) {
+  const MatrixXd one = MatrixXd::Identity(1, 1);
+  for (const double wrong : {std::numeric_limits<double>::quiet_NaN(), kUnbounded, -kUnbounded}) {
+    LinearConstraints<> constraints(1, 1);
+    EXPECT_EQ(LargestViolation(constraints, VectorXd::Constant(1, wrong)), kUnbounded);
+    AddLowerBound(one, VectorXd::Zero(1), constraints);
+    EXPECT_EQ(LargestViolation(constraints, VectorXd::Constant(1, wrong)), kUnbounded);
+  }
+  const VectorXd nan = VectorXd::Constant(1, std::numeric_limits<double>::quiet_NaN());
+  LinearConstraints<> lower(1, 1);
+  AddLowerBound(one, nan, lower);
+  EXPECT_EQ(LargestViolation(lower, VectorXd::Zero(1)), kUnbounded);
+  LinearConstraints<> upper(1, 1);
+  AddUpperBound(one, nan, upper);
+  EXPECT_EQ(LargestViolation(upper, VectorXd::Zero(1)), kUnbounded);
+}
+
 TEST(LinearConstraintsTest, KnowAsManyDerivativesAsNeeded) {
   const Parts<3> parts;
   LinearConstraints<1> constraints(4 * kRows, kSize);
