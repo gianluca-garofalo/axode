@@ -30,6 +30,11 @@ namespace axode {
 class ModelError : public std::runtime_error {
  public:
   using std::runtime_error::runtime_error;
+  ModelError(const ModelError&) = default;
+  ModelError& operator=(const ModelError&) = default;
+  // Only the library contains the type then. If it is a shared library, a program that hides its
+  // symbols would otherwise have another one, and would not catch the error
+  ~ModelError() override;
 };
 
 /// Identifies a body of a `RobotModel`.

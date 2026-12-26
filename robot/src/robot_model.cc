@@ -53,6 +53,8 @@ bool SharesCoordinate(const Body& body) { return !body.mimic.joint.empty(); }
 
 }  // namespace
 
+ModelError::~ModelError() = default;
+
 // --- Bodies and frames --------------------------------------------------------------------------
 
 const Body& RobotModel::FindBody(std::string_view name) const {
