@@ -154,6 +154,9 @@ void AddBounds(const Eigen::MatrixBase<Matrix>& matrix, const Eigen::MatrixBase<
 
 /// Adds bounds for the variables themselves, `lower <= x <= upper`. There is no row for a variable
 /// that has neither of them.
+///
+/// Some robots stop if the torques jump. Bounds around those of the last cycle, `torques - step` and
+/// `torques + step`, limit how fast they change.
 template <typename Lower, typename Upper, int kOrder>
 void LimitVariables(const Eigen::MatrixBase<Lower>& lower, const Eigen::MatrixBase<Upper>& upper,
                     Eigen::Index first_variable, LinearConstraints<kOrder>& constraints);

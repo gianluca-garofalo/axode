@@ -41,7 +41,9 @@ struct WheelMotion {
 /// velocity has no direction. The speed is then the part of the velocity along this angle.
 ///
 /// The drives need some time to turn the wheel. Until then, multiply the speed by the cosine of the
-/// remaining angle, so that the wheels do not push the chassis in different directions.
+/// remaining angle, so that the wheels do not push the chassis in different directions. If a wheel
+/// is too fast for its drive, make the whole motion of the chassis slower. That changes none of the
+/// angles, so the vehicle stays on its path.
 ///
 /// The motion of the chassis may be plain or have time derivatives. Those of the results are useful
 /// as feedforward for the drives. A slow wheel turns fast if the direction of its velocity changes,

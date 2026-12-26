@@ -41,6 +41,10 @@ matrices with n rows and columns: 1 kB for 7 rows, and 18 kB for 33. Eigen takes
 instead if one of the matrices needs more than 128 kB, which can happen for robots with more than 128
 degrees of freedom.
 
+In a program that is compiled with OpenMP, Eigen divides such products among several threads, for example
+in `TaskDynamics` with 25 rows for 50 velocities. That needs memory in every cycle, and the loop has to wait
+for threads without its priority. Call `Eigen::setNbThreads(1)` before the loop to switch this off.
+
 ## Calculations that iterate
 
 Most calculations consist of the same steps in every cycle. A few repeat a step until the result is
