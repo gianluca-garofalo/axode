@@ -188,7 +188,8 @@ struct RobotData {
 ///
 /// Models are made by `RobotBuilder` or `LoadUrdf`. They never change afterwards, and copies share
 /// their data. Copying is therefore cheap: every algorithm keeps a copy of the model it was made
-/// for, and several threads can use the same model.
+/// for, and several threads can use the same model. References to its bodies and frames are valid as
+/// long as one of the copies exists, so give a new model a name before you ask for them.
 ///
 /// The configuration `q` and the velocity `v` are vectors with `nq()` and `nv()` entries. `Joint`
 /// explains what they mean for each type of joint, and every body knows where the ones of its joint
