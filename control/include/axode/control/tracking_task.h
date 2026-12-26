@@ -85,8 +85,8 @@ class TrackingTask {
   /// height.error[0] = z - z_desired;
   /// @endcode
   ///
-  /// All of them should have the same unit, so that `TaskDynamics` can compare them. Six rows are an
-  /// exception: they are those of a position and of an orientation.
+  /// All of them should have the same unit, so that `TaskDynamics` can compare them. Six rows are
+  /// an exception: they are those of a position and of an orientation.
   [[nodiscard]] TrackingRows<kOrder> Append(Eigen::Index rows) {
     internal::Require(0 <= rows && rows <= error_.size() - rows_,
                       "TrackingTask: there is no room for more rows; has Clear() been called?");
@@ -120,8 +120,8 @@ class TrackingTask {
   [[nodiscard]] Eigen::Map<const VectorWith<kOrder>> reference_velocity() const {
     return {reference_velocity_.data(), rows_};
   }
-  /// How many rows belong together because they have the same unit, for example `{3, 2}` for a point
-  /// and a direction.
+  /// How many rows belong together because they have the same unit, for example `{3, 2}` for a
+  /// point and a direction.
   [[nodiscard]] std::span<const Eigen::Index> group_sizes() const {
     return {group_sizes_.data(), num_groups_};
   }

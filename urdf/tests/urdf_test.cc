@@ -371,9 +371,9 @@ TEST(UrdfTest, ANameNextToTheRightOneIsNoMistake) {
             "none");
 }
 
-// From real files: the tips of some fingers have two inertias that differ, and the palm of a hand has
-// its own next to the link. Programs disagree about which one counts, or ignore it without a notice.
-// https://github.com/isaac-sim/IsaacGymEnvs/tree/main/assets/trifinger/robot_properties_fingers/urdf/pro
+// From real files: the tips of some fingers have two inertias that differ, and the palm of a hand
+// has its own next to the link. Programs disagree about which one counts, or ignore it without a
+// notice. https://github.com/isaac-sim/IsaacGymEnvs/tree/main/assets/trifinger/robot_properties_fingers/urdf/pro
 TEST(UrdfTest, EveryElementExistsOnlyOnceAndInItsPlace) {
   const std::string inertial =
       R"(<inertial> <mass value="1"/> <inertia ixx="1" iyy="1" izz="1"/> </inertial> )";

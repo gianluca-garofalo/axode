@@ -32,8 +32,8 @@ class DynamicMatrices;
 ///
 /// `DynamicMatrices` contains such an object, so it is not necessary to compute both of them.
 ///
-/// For the quantities of a part, such as an arm, use a model in which all other bodies have no mass;
-/// see `WithInertialParameters`.
+/// For the quantities of a part, such as an arm, use a model in which all other bodies have no
+/// mass; see `WithInertialParameters`.
 ///
 /// All memory is allocated by the constructor, so the other functions can be used in a real-time
 /// loop. Matrices are only computed when they are needed, and written into the argument `result`,

@@ -24,8 +24,8 @@ using AnyAdaptiveFeedback = AnyOrder<AdaptiveFeedback, kMaxForceOrder>;
 using AnyPdPlus = AnyOrder<PdPlus, kMaxForceOrder>;
 using AnyFeedbackLinearization = AnyOrder<FeedbackLinearization, kMaxForceOrder>;
 
-/// Calls `f(law, dynamics, task, v)` for arguments that know enough time derivatives for the control
-/// law, or `f(law, dynamics, task, v, others)`.
+/// Calls `f(law, dynamics, task, v)` for arguments that know enough time derivatives for the
+/// control law, or `f(law, dynamics, task, v, others)`.
 template <typename Law, typename F>
 void VisitTracking(Law& any_law, const AnyTaskDynamics& any_dynamics,
                    const AnyTrackingTask& any_task, const AnyArray& any_v,

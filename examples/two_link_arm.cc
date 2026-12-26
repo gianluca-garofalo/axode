@@ -1,8 +1,8 @@
 // The hand of an arm with two joints follows a path, although it starts beside it.
 //
 // The model of the arm is written by hand: its matrices are formulas of the joint angles `q` and
-// their velocities `v`. The control laws need the rate of change of the Jacobian as well. Nobody has
-// to derive a formula for it, because `q` knows its derivative here.
+// their velocities `v`. The control laws need the rate of change of the Jacobian as well. Nobody
+// has to derive a formula for it, because `q` knows its derivative here.
 #include <axode/control/tracking_control.h>
 #include <axode/control/tracking_task.h>
 #include <axode/mechanics/equation_of_motion.h>

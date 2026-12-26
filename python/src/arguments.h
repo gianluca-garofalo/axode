@@ -76,8 +76,8 @@ template <typename T, int kOrder>
   }
 }
 
-/// Raises an error if a matrix is no pose, for example because its rotation matrix is transposed and
-/// scaled.
+/// Raises an error if a matrix is no pose, for example because its rotation matrix is transposed
+/// and scaled.
 inline void RequireRigid(const Eigen::Isometry3d& pose, const char* name) {
   if (internal::IsRigid(pose)) return;
   const std::string message = std::string(name) +
@@ -116,8 +116,8 @@ struct AnyNumber {
   nb::object object;
 };
 
-/// A calculation was not possible in the present configuration. The functions that return a `Status`
-/// in C++ raise this error instead, because it would be easy to forget the check.
+/// A calculation was not possible in the present configuration. The functions that return a
+/// `Status` in C++ raise this error instead, because it would be easy to forget the check.
 class SingularityError : public std::runtime_error {
  public:
   using std::runtime_error::runtime_error;

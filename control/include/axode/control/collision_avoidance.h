@@ -26,10 +26,10 @@ namespace axode {
 ///     ḋ = jacobian * v + obstacle_rate
 ///
 /// `ComputeDistance` provides it for capsules. For other shapes, fill it in with the results of
-/// another library. If `p` and `q` are the closest points of the first and the second body, the unit
-/// vector `n = (p - q) / d` has the right sign, also if the bodies overlap. The first body, whose
-/// frame has the origin `x` and the Jacobian `J`, contributes `[n; (p - x) × n]ᵀ J`. The second one
-/// contributes with the opposite sign, and with `q` instead of `p`.
+/// another library. If `p` and `q` are the closest points of the first and the second body, the
+/// unit vector `n = (p - q) / d` has the right sign, also if the bodies overlap. The first body,
+/// whose frame has the origin `x` and the Jacobian `J`, contributes `[n; (p - x) × n]ᵀ J`. The
+/// second one contributes with the opposite sign, and with `q` instead of `p`.
 template <int kOrder = 0>
 struct BodyDistance {
   static_assert(0 <= kOrder && kOrder <= 4,
@@ -95,7 +95,8 @@ void ComputeDistance(const MovingFrame<kMore>& frame, const Capsule& capsule,
 ///     jacobian * v + obstacle_rate  >=  -a (distance - margin)
 ///
 /// The distance approaches the margin at most exponentially with this rate. In a control loop, this
-/// needs a time step of at most `1 / a`. A distance that is smaller than the margin grows back to it.
+/// needs a time step of at most `1 / a`. A distance that is smaller than the margin grows back to
+/// it.
 ///
 /// If an obstacle comes so fast that the limits of the joints leave no such velocity, a solver
 /// fails. To violate the margin as little as possible instead, add the row with one more variable

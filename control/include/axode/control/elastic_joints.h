@@ -76,9 +76,9 @@ void RequireOtherResult(const Eigen::MatrixBase<Derived>& argument, const Result
 /// @endcode
 ///
 /// An object never changes, so several threads can share it. The functions write into their last
-/// argument, which has to have the right size and cannot take the place of another argument. They do
-/// not allocate memory, so they can be used in a real-time loop. The type of the last argument says
-/// how many time derivatives are needed: none for `Eigen::VectorXd`, and two for
+/// argument, which has to have the right size and cannot take the place of another argument. They
+/// do not allocate memory, so they can be used in a real-time loop. The type of the last argument
+/// says how many time derivatives are needed: none for `Eigen::VectorXd`, and two for
 /// `overdot::VectorX<2>`.
 class ElasticTransmission {
  public:
@@ -104,8 +104,8 @@ class ElasticTransmission {
   ///                            overdot::views::WithDerivatives(r, dr), tau);
   /// @endcode
   ///
-  /// Otherwise, `transmission.SpringTorques(q, r, tau)` is enough. Throws `std::invalid_argument` if
-  /// this derivative is missing in spite of dampers.
+  /// Otherwise, `transmission.SpringTorques(q, r, tau)` is enough. Throws `std::invalid_argument`
+  /// if this derivative is missing in spite of dampers.
   template <typename Joints, typename Motors, typename Result>
   void SpringTorques(const Eigen::MatrixBase<Joints>& joint_positions,
                      const Eigen::MatrixBase<Motors>& motor_positions, Result&& result) const {
@@ -206,8 +206,8 @@ class ElasticTransmission {
   ///
   /// The solution is found by the iteration `q ← r - K⁻¹ g(q)`, which takes at most 100 steps. It
   /// fails if the springs are not clearly stiffer than gravity, so if `K⁻¹ ∂g/∂q` is not clearly
-  /// smaller than one. Such springs cannot hold joints that stand upright. Joints that hang may still
-  /// have a position at rest, but this function does not find it.
+  /// smaller than one. Such springs cannot hold joints that stand upright. Joints that hang may
+  /// still have a position at rest, but this function does not find it.
   template <typename Gravity>
   Status JointPositionsAtRest(const Eigen::Ref<const Eigen::VectorXd>& motor_positions,
                               const Gravity& gravity, Eigen::VectorXd& result) const {

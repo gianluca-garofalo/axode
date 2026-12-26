@@ -56,8 +56,8 @@ class TaskDynamics {
   /// Updates fail if the distance to a singularity is smaller than the last argument. By default,
   /// they only fail if rounding errors would spoil the results. A real robot reaches the limits of
   /// its torques long before that, so choose a larger distance for it, and try it in a simulation.
-  /// 0.02 is a good start: the elbow of an arm is then bent by about five degrees, and it takes about
-  /// five times the usual torques to accelerate the hand.
+  /// 0.02 is a good start: the elbow of an arm is then bent by about five degrees, and it takes
+  /// about five times the usual torques to accelerate the hand.
   TaskDynamics(Eigen::Index rows, Eigen::Index nv, double min_distance_to_singularity = 1e-6);
 
   /// Fails if the system is too close to a singular configuration. The results then stay the same
@@ -78,8 +78,8 @@ class TaskDynamics {
 
   /// The same for a task that is given by its Jacobian. If there are six rows, they are those of a
   /// frame, `[velocity of a point; angular velocity]`. All rows of other matrices should have the
-  /// same unit. Otherwise, for example for the position and the angle of a small robot that moves in
-  /// a plane, use a `TrackingTask`.
+  /// same unit. Otherwise, for example for the position and the angle of a small robot that moves
+  /// in a plane, use a `TrackingTask`.
   template <int kMore, typename Derived>
   Status Update(const EquationOfMotion<kMore>& equation,
                 const Eigen::MatrixBase<Derived>& jacobian) {

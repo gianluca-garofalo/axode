@@ -21,9 +21,10 @@ namespace axode {
 ///
 ///     a (lower - q)  <=  v  <=  a (upper - q),   -velocity_limits  <=  v  <=  velocity_limits
 ///
-/// A joint approaches a limit at most exponentially with this rate and never passes it. In a control
-/// loop, this needs a time step of at most `1 / a`. A joint that is out of its range moves back, but
-/// not faster than permitted. So there always is a velocity that satisfies these constraints.
+/// A joint approaches a limit at most exponentially with this rate and never passes it. In a
+/// control loop, this needs a time step of at most `1 / a`. A joint that is out of its range moves
+/// back, but not faster than permitted. So there always is a velocity that satisfies these
+/// constraints.
 ///
 /// The joint may have to brake with `a * velocity_limits`. If the motors are not able to do that,
 /// choose a smaller rate.

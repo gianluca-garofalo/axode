@@ -126,8 +126,8 @@ TEST_F(ConstrainedMotionTest, AcceptsMoreConstraintsThanVelocities) {
   EXPECT_TRUE(IsNear(motion.acceleration(), VectorXd::Zero(kSize), 1e-11));
 }
 
-// Only rounding errors are left of the Jacobian if the points of contact lie on the axis of the joint
-// that moves them. Led to huge speeds elsewhere: https://github.com/dartsim/dart/pull/3707
+// Only rounding errors are left of the Jacobian if the points of contact lie on the axis of the
+// joint that moves them. Led to huge speeds elsewhere: https://github.com/dartsim/dart/pull/3707
 TEST_F(ConstrainedMotionTest, IgnoresConstraintsThatItCannotViolate) {
   ConstrainedMotion expected(0, kSize);
   expected.Update(equation_, velocity_, torques_);

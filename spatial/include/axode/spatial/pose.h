@@ -26,8 +26,8 @@ namespace axode {
 ///
 /// Like a matrix of Eigen, it is not initialized by default. Start from `Pose<double>::Identity()`.
 ///
-/// Its entries are not checked. If a rotation matrix has lost digits, in a file or in a long product
-/// in single precision, `Eigen::Quaterniond(matrix).normalized()` is a rotation again.
+/// Its entries are not checked. If a rotation matrix has lost digits, in a file or in a long
+/// product in single precision, `Eigen::Quaterniond(matrix).normalized()` is a rotation again.
 template <typename Scalar>
 using Pose = Eigen::Transform<Scalar, 3, Eigen::Isometry>;
 

@@ -193,8 +193,8 @@ struct RobotData {
 ///
 /// Models are made by `RobotBuilder` or `LoadUrdf`. They never change afterwards, and copies share
 /// their data. Copying is therefore cheap: every algorithm keeps a copy of the model it was made
-/// for, and several threads can use the same model. References to its bodies and frames are valid as
-/// long as one of the copies exists, so give a new model a name before you ask for them.
+/// for, and several threads can use the same model. References to its bodies and frames are valid
+/// as long as one of the copies exists, so give a new model a name before you ask for them.
 ///
 /// The configuration `q` and the velocity `v` are vectors with `nq()` and `nv()` entries. `Joint`
 /// explains what they mean for each type of joint, and every body knows where the ones of its joint
@@ -308,8 +308,8 @@ class RobotModel {  // NOLINT(cppcoreguidelines-special-member-functions): movin
   // --- Configurations -------------------------------------------------------------------------
 
   /// The configuration in which every body is at its placement: all coordinates are zero, and the
-  /// quaternions are `(1, 0, 0, 0)`. It can be outside of the limits. Some arms, for example, cannot
-  /// be stretched out.
+  /// quaternions are `(1, 0, 0, 0)`. It can be outside of the limits. Some arms, for example,
+  /// cannot be stretched out.
   [[nodiscard]] Eigen::VectorXd NeutralConfiguration() const;
   /// A random configuration, uniformly distributed between the position limits and over all
   /// orientations. The range is one turn wide if a limit is missing, and it is [-π, π] without

@@ -12,9 +12,9 @@
 /// @endcode
 ///
 /// A joint that moves little inertia, such as the last one of a wrist, only permits a weak damper:
-/// with the time step `h` of the controller, a damping above `inertia / h` lets it vibrate. A spring
-/// `-joint_stiffness * (q - q_d)` can also pull the joints towards a preferred posture, as far as
-/// the task permits it.
+/// with the time step `h` of the controller, a damping above `inertia / h` lets it vibrate. A
+/// spring `-joint_stiffness * (q - q_d)` can also pull the joints towards a preferred posture, as
+/// far as the task permits it.
 ///
 /// All of this is for systems with a motor for each velocity. The base of a legged or flying robot
 /// has none. For such robots, solve an optimization problem in every cycle, see `LinearConstraints`

@@ -110,8 +110,8 @@ class RobotBuilder::TreeAssembler {
   Body& body(BodyId id) { return data_.bodies[static_cast<std::size_t>(id.number())]; }
   [[nodiscard]] int num_bodies() const { return static_cast<int>(data_.bodies.size()); }
 
-  /// Appends all links that are connected to the world. This is not a recursion, because a long rope
-  /// would need more memory than there is on the stack.
+  /// Appends all links that are connected to the world. This is not a recursion, because a long
+  /// rope would need more memory than there is on the stack.
   void AppendLinks() {
     std::vector<std::pair<const Link*, BodyId>> waiting;  // with their parents, the next one last
     const auto add_children = [&](BodyId parent) {

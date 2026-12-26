@@ -1,5 +1,5 @@
-// A program that must not link, because its matrices are aligned, stored or allocated in another way
-// than those of the library. See internal/binary_compatibility.h.
+// A program that must not link, because its matrices are aligned, stored or allocated in another
+// way than those of the library. See internal/binary_compatibility.h.
 #ifdef ALIGNMENT
 #define EIGEN_MAX_ALIGN_BYTES 128
 #define EIGEN_MAX_STATIC_ALIGN_BYTES 128

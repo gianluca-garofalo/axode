@@ -11,8 +11,8 @@
 
 namespace axode::python {
 
-/// Calls `f(std::integral_constant<int, k>())` for the order `k`, which turns an order that is known
-/// at run time into one that is known at compile time. It can be `kMaxOrder` at most.
+/// Calls `f(std::integral_constant<int, k>())` for the order `k`, which turns an order that is
+/// known at run time into one that is known at compile time. It can be `kMaxOrder` at most.
 template <int kMaxOrder, int kOrder = 0, typename F>
 auto WithOrder(int order, const F& f) -> decltype(f(std::integral_constant<int, 0>())) {
   if (order == kOrder) return f(std::integral_constant<int, kOrder>());

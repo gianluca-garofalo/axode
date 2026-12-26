@@ -19,8 +19,8 @@ namespace axode {
 /// the inertial parameters of all bodies, see `RobotModel::InertialParameters`.
 ///
 /// They are the basis of adaptive control and of the identification of the parameters. Each of them
-/// has `nv` rows and ten columns per body, `matrix.middleCols<10>(body.parameter_index)`. It does not
-/// depend on the inertias in the model.
+/// has `nv` rows and ten columns per body, `matrix.middleCols<10>(body.parameter_index)`. It does
+/// not depend on the inertias in the model.
 ///
 /// @code
 /// axode::Kinematics<1> kinematics(model);

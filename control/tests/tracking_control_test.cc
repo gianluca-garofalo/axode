@@ -406,8 +406,8 @@ TEST(TrackingControlTest, WorksCloseToASingularity) {
   EXPECT_LT(smallest_distance, 2e-6);
 }
 
-// A comparison of forces, whose entries have different units here, would take these dynamics for those
-// of another task
+// A comparison of forces, whose entries have different units here, would take these dynamics for
+// those of another task
 TEST(TrackingControlTest, AcceptsRowsWithDifferentUnits) {
   const Sizes sizes{7, 3};
   const EquationOfMotion<> equation = SomeEquation<0>(sizes.system);

@@ -19,8 +19,8 @@ namespace axode {
 /// velocity is restricted to `T w` by constraints, without the forces of these constraints. The
 /// generalized forces become `Tᵀ τ`.
 ///
-/// For example, each motor of a differential gear moves two joints. If `w` are the velocities of the
-/// motors, the result shows how their torques move the robot.
+/// For example, each motor of a differential gear moves two joints. If `w` are the velocities of
+/// the motors, the result shows how their torques move the robot.
 ///
 /// All memory is allocated by the constructor, so `Update` can be used in a real-time loop.
 template <int kOrder = 0>

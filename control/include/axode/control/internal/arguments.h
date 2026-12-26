@@ -40,8 +40,8 @@ template <int kOrder, typename Derived>
   }
 }
 
-/// The entry `i` of a vector or of a formula for one, with `kOrder` time derivatives. Functions that
-/// have no memory for a whole vector read it like this.
+/// The entry `i` of a vector or of a formula for one, with `kOrder` time derivatives. Functions
+/// that have no memory for a whole vector read it like this.
 template <int kOrder, typename Derived>
 [[nodiscard]] NumberWith<kOrder> EntryOf(const Eigen::MatrixBase<Derived>& x, Eigen::Index i) {
   NumberWith<kOrder> entry(0.0);

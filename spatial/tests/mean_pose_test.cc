@@ -60,8 +60,8 @@ TEST(MeanPoseTest, RespectsWeights) {
                      MeanPose(poses, weights).matrix(), 1e-14));
 }
 
-// The iteration once started from the first pose. If this was a wrong measurement, the result could be
-// far away from all others, even if this pose had the weight zero.
+// The iteration once started from the first pose. If this was a wrong measurement, the result could
+// be far away from all others, even if this pose had the weight zero.
 TEST(MeanPoseTest, DoesNotDependOnTheFirstPose) {
   const Pose<double> center = SomePose(0.0);
   const auto turned = [&](double angle) {

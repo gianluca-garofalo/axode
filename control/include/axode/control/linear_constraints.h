@@ -155,8 +155,8 @@ void AddBounds(const Eigen::MatrixBase<Matrix>& matrix, const Eigen::MatrixBase<
 /// Adds bounds for the variables themselves, `lower <= x <= upper`. There is no row for a variable
 /// that has neither of them.
 ///
-/// Some robots stop if the torques jump. Bounds around those of the last cycle, `torques - step` and
-/// `torques + step`, limit how fast they change.
+/// Some robots stop if the torques jump. Bounds around those of the last cycle, `torques - step`
+/// and `torques + step`, limit how fast they change.
 template <typename Lower, typename Upper, int kOrder>
 void LimitVariables(const Eigen::MatrixBase<Lower>& lower, const Eigen::MatrixBase<Upper>& upper,
                     Eigen::Index first_variable, LinearConstraints<kOrder>& constraints);
@@ -170,8 +170,8 @@ template <typename Jacobian, int kOrder>
 void KeepAtRest(const Eigen::MatrixBase<Jacobian>& jacobian,
                 LinearConstraints<kOrder>& constraints);
 
-/// How much the variables `x` violate a constraint, at most. It is zero if they satisfy all of them,
-/// and infinite if a variable is not finite or a bound is NaN.
+/// How much the variables `x` violate a constraint, at most. It is zero if they satisfy all of
+/// them, and infinite if a variable is not finite or a bound is NaN.
 ///
 /// This is a good last check of what a solver returns before it moves a robot. Solvers have a
 /// tolerance, and some return their last guess if there is no solution or not enough time.
@@ -202,16 +202,16 @@ void AddConstraints(const LinearConstraints<kMore>& constraints, Eigen::Index fi
 ///
 ///     d/dt lower - Ȧ x + a (lower - A x)  <=  A ẋ  <=  d/dt upper - Ȧ x + a (upper - A x)
 ///
-/// `A x` cannot approach a bound faster than exponentially with this rate, so it never passes it. In
-/// a control loop, this needs a time step of at most `1 / a`. If a bound is violated from the
+/// `A x` cannot approach a bound faster than exponentially with this rate, so it never passes it.
+/// In a control loop, this needs a time step of at most `1 / a`. If a bound is violated from the
 /// beginning, the violation decays with this rate. An equality remains an equality.
 ///
-/// The constraints of `LimitMotion` and `AvoidCollision` already contain a rate `b`. Then `a` should
-/// not be smaller than `b`, and the time step may be at most `1 / (a + b)`.
+/// The constraints of `LimitMotion` and `AvoidCollision` already contain a rate `b`. Then `a`
+/// should not be smaller than `b`, and the time step may be at most `1 / (a + b)`.
 ///
-/// If the bounds on `x` approach each other faster than with this rate, those on `ẋ` contradict each
-/// other, for example while somebody pushes a joint out of its range faster than its limit permits.
-/// Then only the bound counts that `A x` violates or is closer to.
+/// If the bounds on `x` approach each other faster than with this rate, those on `ẋ` contradict
+/// each other, for example while somebody pushes a joint out of its range faster than its limit
+/// permits. Then only the bound counts that `A x` violates or is closer to.
 ///
 /// The constraints on `x` have to know one time derivative more than the result.
 template <int kMore, typename Derived, int kOrder>

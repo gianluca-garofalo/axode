@@ -12,8 +12,8 @@
 
 namespace axode::python {
 
-/// Calls `object.Update(...)` with a motion for which `kOrder` time derivatives of the configuration
-/// have to be known.
+/// Calls `object.Update(...)` with a motion for which `kOrder` time derivatives of the
+/// configuration have to be known.
 ///
 /// There are several ways to describe it, which C++ distinguishes by the types of the arguments.
 /// Raises errors that explain what is missing.

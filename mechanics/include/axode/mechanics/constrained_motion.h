@@ -42,11 +42,11 @@ namespace axode {
 /// which only rounding errors are left, because no joint can move the foot in their direction.
 ///
 /// If a foot touches down, the velocity jumps. For this change instead of the acceleration, and the
-/// impulse instead of the force, give an equation with the mass matrix alone, no velocity, no torques
-/// and the rate `-J v`.
+/// impulse instead of the force, give an equation with the mass matrix alone, no velocity, no
+/// torques and the rate `-J v`.
 ///
-/// A wheel or a round foot touches the ground at a point that moves over its surface, so a frame that
-/// is fixed to the wheel gives a wrong rate. Use a frame at its center, and the rows
+/// A wheel or a round foot touches the ground at a point that moves over its surface, so a frame
+/// that is fixed to the wheel gives a wrong rate. Use a frame at its center, and the rows
 /// `J = J_v + d × J_ω`, where `J_v` and `J_ω` are the upper and the lower half of its Jacobian, and
 /// `d` leads from the point of contact to the center.
 ///
