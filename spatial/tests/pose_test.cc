@@ -26,6 +26,8 @@ const Vector6<double> kWrench = SomeMatrix(0.0, 6, 1, 2);
 
 TEST(PoseTest, MapPointIsTheProduct) {
   const Eigen::Vector3d point = kTwist.head<3>();
+  static_assert(
+      std::same_as<decltype(MapPoint(kPose, 2.0 * point)), Eigen::Vector3d>);  // no formula
   EXPECT_TRUE(IsNear(MapPoint(kPose, point), kPose * point, 1e-14));
 }
 
