@@ -308,8 +308,8 @@ of the dynamic matrices and their differentiations", IROS 2013.)")
           "__init__",
           [](AnyDynamicMatrices* self, const RobotModel& model, CoriolisFactorization factorization,
              int order) { new (self) AnyDynamicMatrices(order, model, factorization); },
-          "model"_a, "factorization"_a = CoriolisFactorization::kChristoffel, nb::kw_only(),
-          "order"_a = 0, "At rest in the neutral configuration.")
+          "model"_a, "factorization"_a.noconvert() = CoriolisFactorization::kChristoffel,
+          nb::kw_only(), "order"_a = 0, "At rest in the neutral configuration.")
       .def_prop_ro("order", &AnyDynamicMatrices::order, "Number of known time derivatives.")
       .def(
           "update",

@@ -189,6 +189,9 @@ def test_wrong_orders():
         axode.CentroidalDynamics(model, order=2).update(kinematics)
     with pytest.raises(ValueError, match="model"):
         axode.FrameMotion(make_arm(), "hand", order=1).update(kinematics)
+    # The second argument is not the order, so a number must not be taken for something else
+    with pytest.raises(TypeError, match="incompatible function arguments"):
+        axode.DynamicMatrices(model, 1)
 
 
 # --- Dynamics ------------------------------------------------------------------------------------
