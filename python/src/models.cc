@@ -588,9 +588,10 @@ All functions raise ``ModelError`` if the description does not make sense.)")
           "name"_a, nb::kw_only(), "parent"_a = std::string(kWorldName), "joint"_a = Joint(),
           "placement"_a = nb::none(), "inertia"_a = Inertia(), "joint_name"_a = "",
           "limits"_a = nb::list(), "mimic"_a = nb::none(),
+          // Names in default values need their module, or the type hints would import "Joint"
           nb::sig("def add_link(self, name: str, *, parent: str = 'world', joint: Joint = "
-                  "Joint.fixed(), placement: numpy.typing.ArrayLike | None = None, inertia: "
-                  "Inertia = Inertia(), joint_name: str = '', limits: "
+                  "axode._axode.Joint.fixed(), placement: numpy.typing.ArrayLike | None = None, "
+                  "inertia: Inertia = Inertia(), joint_name: str = '', limits: "
                   "collections.abc.Sequence[DofLimits] = [], mimic: Mimic | None = None) -> "
                   "RobotBuilder"),
           nb::rv_policy::none,

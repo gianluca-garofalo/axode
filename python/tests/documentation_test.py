@@ -1,5 +1,7 @@
-"""Runs the examples of the documentation."""
+"""Runs the examples of the documentation, and checks the type hints."""
 
+import ast
+import importlib.util
 import pathlib
 import re
 
@@ -59,3 +61,16 @@ def test_notes_about_python():
     np.testing.assert_allclose(
         names["velocity"], [-0.4 * rate * np.sin(angle), 0.4 * rate * np.cos(angle), rate]
     )
+
+
+def test_type_hints():
+    # A default value like "Joint.fixed()" in a signature became "import Joint", so that editors and
+    # type checkers did not know this class
+    hints = pathlib.Path(axode.__file__).with_name("_axode.pyi").read_text(encoding="utf-8")
+    imports = [node for node in ast.walk(ast.parse(hints)) if isinstance(node, ast.Import)]
+    names = [alias.name for node in imports for alias in node.names]
+    assert "numpy" in names
+    assert [name for name in names if importlib.util.find_spec(name) is None] == []
+    # Names of C++ types got into signatures elsewhere:
+    # https://github.com/RobotLocomotion/drake/pull/22450
+    assert "::" not in re.sub(r'""".*?"""', "", hints, flags=re.DOTALL)

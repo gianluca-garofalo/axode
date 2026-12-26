@@ -114,7 +114,7 @@ is not finite; then nothing changes.)")
           "frame"_a, "reference"_a = BodyId::kWorld,
           nb::sig(
               "def pose_of(self, frame: Frame | BodyId | str, reference: Frame | BodyId | str = "
-              "BodyId.WORLD) -> numpy.typing.NDArray[numpy.float64] | overdot.Array"),
+              "axode._axode.BodyId.WORLD) -> numpy.typing.NDArray[numpy.float64] | overdot.Array"),
           "Pose of a frame with respect to a frame of reference, which is the world or any other "
           "frame of the robot. ``FrameMotion`` computes the Jacobian as well.");
 }
@@ -146,7 +146,7 @@ are not zero.)")
           },
           "model"_a, "frame"_a, "reference"_a = BodyId::kWorld, nb::kw_only(), "order"_a,
           nb::sig("def __init__(self, model: RobotModel, frame: Frame | BodyId | str, reference: "
-                  "Frame | BodyId | str = BodyId.WORLD, *, order: int) -> None"),
+                  "Frame | BodyId | str = axode._axode.BodyId.WORLD, *, order: int) -> None"),
           "Before the first update, the robot is at rest in its neutral configuration.")
       .def(
           "update",
