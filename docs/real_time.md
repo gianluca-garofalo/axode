@@ -126,8 +126,8 @@ exceptions, or let only one thread handle them.
   single product of two matrices with 33 rows and columns needs 18 kB. `CONFIG_HW_STACK_PROTECTION=y`
   stops a thread whose stack is too small. On a Cortex-M7, however, it only guards the few bytes next to
   the stack, which a large matrix can skip. So measure how much of the stack is used, as the example
-  does. By default, `main` only has 1 kB. To make a model takes up to 4 kB, and 0.6 kB more for each
-  joint of the longest chain, so set `CONFIG_MAIN_STACK_SIZE`.
+  does. By default, `main` only has 1 kB. To make a model takes about 3 kB for any number of joints, so
+  set `CONFIG_MAIN_STACK_SIZE`.
 - **Errors:** Zephyr calls `k_sys_fatal_error_handler` after errors that nobody handles, for example
   an overflow of a stack, or a mistake that ends in `std::terminate`. Define this function in the
   application and stop the motors there.
@@ -145,7 +145,7 @@ one chain:
 |---|---|---|
 | instructions per control cycle, on a Cortex-M7 | 121,000 | 591,000 |
 | stack for a control cycle | 5 kB | 12 kB |
-| stack to make the model | 6 kB | 19 kB |
+| stack to make the model | 3 kB | 3 kB |
 | heap for the model | 7 kB | 40 kB |
 | heap for the controller | 19 kB | 96 kB |
 

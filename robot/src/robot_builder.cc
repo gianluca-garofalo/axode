@@ -15,8 +15,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <ranges>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -91,7 +93,7 @@ class RobotBuilder::TreeAssembler {
       children_[link.parent].push_back(&link);
       joints_[link.joint_name] = &link;
     }
-    AppendChildren(BodyId::kWorld);
+    AppendLinks();
     ShareCoordinates();
     data_.limits = {.lower = Collect(&DofLimits::lower),
                     .upper = Collect(&DofLimits::upper),
@@ -104,6 +106,29 @@ class RobotBuilder::TreeAssembler {
  private:
   Body& body(BodyId id) { return data_.bodies[static_cast<std::size_t>(id.number())]; }
   [[nodiscard]] int num_bodies() const { return static_cast<int>(data_.bodies.size()); }
+
+  /// Appends all links that are connected to the world. This is not a recursion, because a long rope
+  /// would need more memory than there is on the stack.
+  void AppendLinks() {
+    std::vector<std::pair<const Link*, BodyId>> waiting;  // with their parents, the next one last
+    const auto add_children = [&](BodyId parent) {
+      const auto found = children_.find(body(parent).name);
+      if (found == children_.end()) return;
+      for (const Link* child : std::ranges::reverse_view(found->second)) {
+        waiting.emplace_back(child, parent);
+      }
+    };
+    add_children(BodyId::kWorld);
+    while (!waiting.empty()) {
+      const auto [link, parent] = waiting.back();
+      waiting.pop_back();
+      Append(*link, parent);
+      add_children(data_.bodies.back().id);
+    }
+    for (auto child = data_.bodies.rbegin(); child->id != BodyId::kWorld; ++child) {
+      body(child->parent).subtree_size += child->subtree_size;
+    }
+  }
 
   void Append(const Link& link, BodyId parent) {
     const BodyId id(num_bodies(), serial_number_);
@@ -135,7 +160,6 @@ class RobotBuilder::TreeAssembler {
       limits_.insert(limits_.end(), link.limits.begin(), link.limits.end());
       limits_.resize(static_cast<std::size_t>(data_.nv));
     }
-    AppendChildren(id);
   }
 
   /// The joint on which another one depends in the end. It is a different one than the link says if
@@ -185,13 +209,6 @@ class RobotBuilder::TreeAssembler {
       const int screw = data_.last_screws[static_cast<std::size_t>(body.id.number())];
       data_.screws[static_cast<std::size_t>(screw)].dof = body.v_index;
     }
-  }
-
-  void AppendChildren(BodyId id) {
-    if (const auto found = children_.find(body(id).name); found != children_.end()) {
-      for (const Link* child : found->second) Append(*child, id);
-    }
-    body(id).subtree_size = num_bodies() - id.number();
   }
 
   [[nodiscard]] VectorXd Collect(double DofLimits::*member) const {
@@ -257,15 +274,14 @@ RobotModel RobotBuilder::Assemble() const {
   data.name = name_;
   data.gravity = gravity_;
 
-  const auto find_body = [&](const std::string& name) -> const Body* {
-    const auto found = std::ranges::find(data.bodies, name, &Body::name);
-    return found == data.bodies.end() ? nullptr : &*found;
-  };
+  std::unordered_set<std::string_view> links = {kWorldName};
+  for (const Link& link : links_) links.insert(link.name);
+  std::unordered_map<std::string_view, BodyId> bodies;  // that are connected to the world
+  for (const Body& body : data.bodies) bodies[body.name] = body.id;
   for (const Link& link : links_) {
-    Check(std::ranges::find(links_, link.parent, &Link::name) != links_.end() ||
-              link.parent == kWorldName,
+    Check(links.contains(link.parent),
           context_ + "link '" + link.name + "': there is no parent '" + link.parent + "'");
-    Check(find_body(link.name) != nullptr,
+    Check(bodies.contains(link.name),
           context_ + "link '" + link.name +
               "' is not connected to the world, because some links form a loop");
   }
@@ -274,10 +290,10 @@ RobotModel RobotBuilder::Assemble() const {
     data.frames.emplace_back(body.id, Pose<double>::Identity(), body.name);
   }
   for (const NamedFrame& frame : frames_) {
-    const Body* const body = find_body(frame.link);
-    Check(body != nullptr,
+    const auto body = bodies.find(frame.link);
+    Check(body != bodies.end(),
           context_ + "frame '" + frame.name + "': there is no link '" + frame.link + "'");
-    data.frames.emplace_back(body->id, frame.offset, frame.name);
+    data.frames.emplace_back(body->second, frame.offset, frame.name);
   }
   return RobotModel(std::move(data));
 }

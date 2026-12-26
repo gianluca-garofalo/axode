@@ -146,8 +146,8 @@ CONFIG_MAIN_STACK_SIZE=16384
 ```
 
 The last line is for programs that make the model of the robot in `main`. By default, `main` only has
-1 kB of stack, and the program would stop with a fault. 16 kB are enough for chains of 15 joints. In
-its `CMakeLists.txt`, the application names the parts that it uses:
+1 kB of stack, and the program would stop with a fault. 16 kB are enough for models of any size, and for
+the calculations of the example. In its `CMakeLists.txt`, the application names the parts that it uses:
 
 ```cmake
 target_link_libraries(app PRIVATE axode::robot axode::control)

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace axode {
@@ -46,6 +47,22 @@ TEST(RobotBuilderTest, SortsTheLinksDepthFirst) {
   }
   EXPECT_EQ(names, (std::vector<std::string>{"world", "base", "left_arm", "left_hand", "right_arm",
                                              "right_hand"}));
+}
+
+// A rope of many links used all memory of the stack elsewhere:
+// https://github.com/google-deepmind/mujoco/commit/e8b46346
+TEST(RobotBuilderTest, AcceptsLongChains) {
+  constexpr int kNumLinks = 20000;
+  RobotBuilder builder("rope");
+  std::string parent = "world";
+  for (int i = 0; i < kNumLinks; ++i) {
+    std::string name = std::to_string(i);
+    builder.AddLink({.name = name, .parent = std::exchange(parent, name), .joint = kHinge});
+  }
+  const RobotModel model = builder.Build();
+  EXPECT_EQ(model.nv(), kNumLinks);
+  EXPECT_EQ(model.bodies()[1].subtree_size, kNumLinks);
+  EXPECT_EQ(model.bodies().back().name, std::to_string(kNumLinks - 1));
 }
 
 TEST(RobotBuilderTest, FillsInWhatIsNotGiven) {
