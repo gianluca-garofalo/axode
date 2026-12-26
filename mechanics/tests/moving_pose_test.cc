@@ -78,6 +78,20 @@ TEST(MovingPoseTest, RejectsPosesThatAreNoRigidTransformations) {
   });
 }
 
+// A check that is too strict stops a program that has worked for a while:
+// https://github.com/artivis/manif/issues/94
+TEST(MovingPoseTest, PoseFromVelocityAcceptsRoundedPoses) {
+  const Vector6<double> velocity = Vector6<double>::Zero();
+  for (int seed = 0; seed < 50; ++seed) {
+    Pose<float> product = Pose<float>::Identity();
+    for (int i = 0; i < 10; ++i) product = product * SomePose(0.0, seed + i).cast<float>();
+    EXPECT_NO_THROW((void)PoseFromVelocity(product.cast<double>(), velocity)) << seed;
+    Pose<double> six_digits = SomePose(0.0, seed);
+    six_digits.matrix() = 1e-6 * (1e6 * six_digits.matrix()).array().round();
+    EXPECT_NO_THROW((void)PoseFromVelocity(six_digits, velocity)) << seed;
+  }
+}
+
 TEST(MovingPoseTest, ConstantPosesDoNotMove) {
   const Pose<double> value = SomePose(0.0);
   const Pose<Number<kConstant>> pose = overdot::Constant(value);
