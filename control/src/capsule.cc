@@ -15,15 +15,10 @@ namespace axode {
 using Eigen::Matrix3d;
 using Eigen::Vector3d;
 
-Capsule EncloseInCapsule(std::span<const Vector3d> points) {
-  internal::Require(!points.empty(), "EncloseInCapsule: there are no points");
-  Vector3d mean = Vector3d::Zero();
-  for (const Vector3d& p : points) mean += p / static_cast<double>(points.size());
-  Matrix3d scatter = Matrix3d::Zero();
-  for (const Vector3d& p : points) scatter += (p - mean) * (p - mean).transpose();
-  const Vector3d axis = Eigen::SelfAdjointEigenSolver<Matrix3d>(scatter).eigenvectors().col(2);
+namespace {
 
-  // The axis goes through the middle of the cross-section
+/// The capsule whose axis has the given direction and goes through the middle of the cross-section.
+Capsule EncloseAlong(const Vector3d& axis, const Vector3d& mean, std::span<const Vector3d> points) {
   Matrix3d rotation;
   rotation.col(0) = axis.unitOrthogonal();
   rotation.col(1) = axis.cross(rotation.col(0));
@@ -49,6 +44,33 @@ Capsule EncloseInCapsule(std::span<const Vector3d> points) {
     end = std::max(end, along - reach);
   }
   return {center + start * axis, center + end * axis, std::sqrt(squared_radius)};
+}
+
+/// The volume of a capsule, divided by pi.
+double RelativeVolume(const Capsule& capsule) {
+  const double r = capsule.radius;
+  return r * r * ((capsule.b - capsule.a).norm() + 4.0 / 3.0 * r);
+}
+
+}  // namespace
+
+Capsule EncloseInCapsule(std::span<const Vector3d> points) {
+  internal::Require(!points.empty(), "EncloseInCapsule: there are no points");
+  Vector3d mean = Vector3d::Zero();
+  for (const Vector3d& p : points) mean += p / static_cast<double>(points.size());
+  internal::Require(mean.allFinite(), "EncloseInCapsule: a point is NaN or infinite");
+  Matrix3d scatter = Matrix3d::Zero();
+  for (const Vector3d& p : points) scatter += (p - mean) * (p - mean).transpose();
+  const Matrix3d directions = Eigen::SelfAdjointEigenSolver<Matrix3d>(scatter).eigenvectors();
+
+  // The direction in which the points are spread most is not always the best one, because small
+  // details of a mesh can have more vertices than the rest of it
+  Capsule best = EncloseAlong(directions.col(2), mean, points);
+  for (const int i : {1, 0}) {
+    const Capsule other = EncloseAlong(directions.col(i), mean, points);
+    if (RelativeVolume(other) < RelativeVolume(best)) best = other;
+  }
+  return best;
 }
 
 }  // namespace axode

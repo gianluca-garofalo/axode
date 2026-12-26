@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <utility>
 #include <vector>
@@ -65,6 +66,22 @@ TEST(EncloseInCapsuleTest, RecoversACapsuleFromPointsOnItsSurface) {
   EXPECT_TRUE(IsNear(capsule.b, Vector3d(4.0, 0.0, 0.0), 1e-6));
 }
 
+// Small details of a mesh can have most of its vertices, here a flange at one end of a rod
+TEST(EncloseInCapsuleTest, HasTheDirectionOfABodyAndNotOfItsDetails) {
+  std::vector<Vector3d> points;
+  const auto add_circle = [&](double x, double radius, int count) {
+    for (int i = 0; i < count; ++i) {
+      const double angle = 2.0 * std::numbers::pi * i / count;
+      points.emplace_back(x, radius * std::cos(angle), radius * std::sin(angle));
+    }
+  };
+  add_circle(0.0, 0.1, 1000);
+  add_circle(1.0, 0.05, 4);
+  const Capsule capsule = EncloseInCapsule(points);
+  EXPECT_NEAR(capsule.radius, 0.1, 1e-12);
+  EXPECT_LT((capsule.a - capsule.b).norm(), 1.0);
+}
+
 TEST(EncloseInCapsuleTest, OneOrTwoPoints) {
   const Vector3d p(1.0, 2.0, 3.0);
   const Capsule sphere = EncloseInCapsule(std::vector<Vector3d>{p});
@@ -74,7 +91,16 @@ TEST(EncloseInCapsuleTest, OneOrTwoPoints) {
   const Capsule segment = EncloseInCapsule(std::vector<Vector3d>{p, p + Vector3d(3.0, 4.0, 0.0)});
   EXPECT_NEAR(segment.radius, 0.0, 1e-7);
   EXPECT_NEAR((segment.a - segment.b).norm(), 5.0, 1e-7);
+}
+
+TEST(EncloseInCapsuleTest, RejectsWrongPoints) {
   ExpectMessage("EncloseInCapsule: there are no points", [] { (void)EncloseInCapsule({}); });
+  for (const double wrong :
+       {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+    const std::vector<Vector3d> points{Vector3d::Zero(), {0.0, wrong, 0.0}, Vector3d::Ones()};
+    ExpectMessage("EncloseInCapsule: a point is NaN or infinite",
+                  [&] { (void)EncloseInCapsule(points); });
+  }
 }
 
 }  // namespace
