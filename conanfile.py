@@ -45,8 +45,8 @@ class Axode(ConanFile):
         check_min_cppstd(self, 20)
 
     def package_id(self):
-        # Options like -march=native change the binary. A program only links with one that was compiled
-        # with the same options.
+        # Options like -march=native change the binary. A program only links
+        # with one that was compiled with the same options.
         flags = self.conf.get("tools.build:cxxflags")
         if flags:
             self.info.conf.define("tools.build:cxxflags", flags)
