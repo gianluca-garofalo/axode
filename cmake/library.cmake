@@ -52,6 +52,8 @@ function(axode_add_library part)
   target_sources(${target} ${scope} FILE_SET HEADERS BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
                                     FILES ${ARG_HEADERS})
   target_compile_features(${target} ${scope} cxx_std_20)
+  # Otherwise, MSVC does not know the Greek letters in comments and can miss the end of a line
+  target_compile_options(${target} ${scope} "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>")
   target_link_libraries(${target} ${scope} ${ARG_NEEDS})
   # Without an operating system, Eigen does not notice that the compiler can reserve memory on the
   # stack. It would take the heap for the intermediate results of its calculations
@@ -63,6 +65,8 @@ function(axode_add_library part)
     include(GNUInstallDirs)
     install(
       TARGETS ${target}
+  # Otherwise, MSVC does not know the Greek letters in comments and can miss the end of a line
+  target_compile_options(${target} ${scope} "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>")
       EXPORT axode-${part}-targets
       ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT axode
       LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT axode NAMELINK_COMPONENT axode

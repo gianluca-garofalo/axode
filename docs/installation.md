@@ -57,7 +57,7 @@ downloaded, and is installed as well.
 
 A program that is built without CMake needs the folder of headers of every part that it uses, and of those
 that they need: `include/axode-spatial`, `include/axode-mechanics` and so on. In return, a missing part is
-noticed at once.
+noticed at once. The compiler of Visual Studio also needs the options `/std:c++20` and `/utf-8`.
 
 | Option | Effect |
 |---|---|
