@@ -17,6 +17,8 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace axode {
@@ -76,6 +78,19 @@ TEST(RobotModelTest, CopiesShareTheirData) {
   EXPECT_EQ(&copy.name(), &model.name());
   EXPECT_EQ(copy, model);
   EXPECT_NE(copy, Branched());
+}
+
+// A class takes a model, moves it into a member, and makes its calculations with the argument
+TEST(RobotModelTest, CanBeUsedAfterItWasMoved) {
+  RobotModel model = Branched();
+  const RobotModel first = std::move(model);
+  EXPECT_EQ(model, first);  // NOLINT(bugprone-use-after-move)
+  RobotModel second;
+  second = std::move(model);
+  EXPECT_EQ(model, second);  // NOLINT(bugprone-use-after-move)
+  EXPECT_EQ(model.name(), "branched");
+  static_assert(std::is_nothrow_move_constructible_v<RobotModel>);
+  static_assert(std::is_nothrow_move_assignable_v<RobotModel>);
 }
 
 TEST(RobotModelTest, BodiesKnowWhereTheirCoordinatesAre) {
