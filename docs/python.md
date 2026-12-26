@@ -13,7 +13,8 @@ The names and the order of the arguments are the same, in the style that is usua
 | `Kinematics<1> kinematics(model);` | `kinematics = Kinematics(model, order=1)` |
 | `PdPlus control(6, nv);` | `control = PdPlus(6, nv)`: without derivatives |
 | `kinematics.Update(q, v);` | `kinematics.update(q, v)` |
-| `task.error()`, `equation.mass_matrix` | `task.error`, `equation.mass_matrix` |
+| `task.error()`, `equation.mass_matrix` | `task.error`, `equation.mass_matrix`: what begins with a small letter in C++ is an attribute |
+| `model.TotalMass()` | `model.total_mass()`: what begins with a capital letter is a function |
 | `Joint::Type::kFree` | `Joint.Type.FREE` |
 | `Eigen::Isometry3d` | a 4 x 4 array; `make_pose(position, rotation)`, `inverse(pose)` |
 | `Eigen::Quaterniond` | an array `[w, x, y, z]`; `rotation_from_quaternion` |
