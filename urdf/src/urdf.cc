@@ -126,6 +126,16 @@ std::vector<const XMLElement*> ChildrenOf(const XMLElement& parent, const char* 
   return children;
 }
 
+/// The element with the given name directly inside of another one, or null. There can only be one:
+/// other programs disagree about which of several counts.
+const XMLElement* FindChild(const XMLElement& parent, const char* name) {
+  const XMLElement* const child = parent.FirstChildElement(name);
+  if (child != nullptr && child->NextSiblingElement(name) != nullptr) {
+    Fail(parent, std::string("has more than one <") + name + ">");
+  }
+  return child;
+}
+
 // --- Spelling -----------------------------------------------------------------------------------
 
 /// Number of typos that turn one name into the other one: letters that are missing, superfluous or
@@ -221,7 +231,7 @@ Matrix3d ReadRotation(const XMLElement& origin) {
 
 Pose<double> ReadOrigin(const XMLElement& parent) {
   Pose<double> pose = Pose<double>::Identity();
-  if (const XMLElement* const origin = parent.FirstChildElement("origin")) {
+  if (const XMLElement* const origin = FindChild(parent, "origin")) {
     CheckSpelling(*origin, {}, {"xyz", "rpy", "quat_xyzw"});
     pose.translation() = ReadVectorOr(Vector3d::Zero(), *origin, "xyz");
     pose.linear() = ReadRotation(*origin);
@@ -230,11 +240,11 @@ Pose<double> ReadOrigin(const XMLElement& parent) {
 }
 
 Inertia ReadInertia(const XMLElement& link) {
-  const XMLElement* const inertial = link.FirstChildElement("inertial");
+  const XMLElement* const inertial = FindChild(link, "inertial");
   if (inertial == nullptr) return {};
   CheckSpelling(*inertial, {"origin", "mass", "inertia"}, {});
-  const XMLElement* const mass = inertial->FirstChildElement("mass");
-  const XMLElement* const inertia = inertial->FirstChildElement("inertia");
+  const XMLElement* const mass = FindChild(*inertial, "mass");
+  const XMLElement* const inertia = FindChild(*inertial, "inertia");
   if (mass == nullptr || inertia == nullptr) Fail(*inertial, "needs <mass> and <inertia>");
   CheckSpelling(*mass, {}, {"value"});
   CheckSpelling(*inertia, {}, {"ixy", "ixz", "iyz", "ixx", "iyy", "izz"});
@@ -255,7 +265,7 @@ Joint ReadJoint(const XMLElement& element, const std::string& type) {
   if (type == "fixed") return Joint::Fixed();
   if (type == "floating") return Joint::Free();
   Vector3d axis = Vector3d::UnitX();
-  if (const XMLElement* const node = element.FirstChildElement("axis")) {
+  if (const XMLElement* const node = FindChild(element, "axis")) {
     CheckSpelling(*node, {}, {"xyz"});
     axis = ReadNumbers<3>(*node, "xyz");
     const double size = axis.lpNorm<Eigen::Infinity>();
@@ -271,7 +281,7 @@ Joint ReadJoint(const XMLElement& element, const std::string& type) {
 /// The limits of a joint with one degree of freedom.
 DofLimits ReadLimits(const XMLElement& joint, const std::string& type) {
   DofLimits limits;
-  const XMLElement* const limit = joint.FirstChildElement("limit");
+  const XMLElement* const limit = FindChild(joint, "limit");
   if (limit == nullptr) return limits;
   CheckSpelling(*limit, {}, {"lower", "upper", "velocity", "effort"});
   if (type != "continuous") {
@@ -301,6 +311,9 @@ class UrdfReader {
       Fail(robot_, "has the unknown version '" + ReadText(robot_, "version") +
                        "', the known ones are 1.0 to 1.2");
     }
+    if (const XMLElement* const inertial = FindChild(robot_, "inertial")) {
+      Fail(*inertial, "has to be inside of a <link>");
+    }
     for (const XMLElement* const link : ChildrenOf(robot_, "link")) {
       CheckSpelling(*link, {"inertial"}, {"name"});
       if (!link_elements_.emplace(ReadText(*link, "name"), link).second) {
@@ -324,7 +337,7 @@ class UrdfReader {
  private:
   /// The name of the link that the `<parent>` or the `<child>` of a joint refers to.
   [[nodiscard]] std::string FindLink(const XMLElement& joint, const char* role) const {
-    const XMLElement* const node = joint.FirstChildElement(role);
+    const XMLElement* const node = FindChild(joint, role);
     if (node == nullptr) Fail(joint, std::string("needs <") + role + ">");
     CheckSpelling(*node, {}, {"link"});
     const std::string name = ReadText(*node, "link");
@@ -337,7 +350,7 @@ class UrdfReader {
 
   /// Which joint the given one follows, if it does.
   [[nodiscard]] Mimic ReadMimic(const XMLElement& joint) const {
-    const XMLElement* const node = joint.FirstChildElement("mimic");
+    const XMLElement* const node = FindChild(joint, "mimic");
     if (node == nullptr || options_.ignore_mimic) return {};
     CheckSpelling(*node, {}, {"joint", "multiplier", "offset"});
     const std::string leader = ReadText(*node, "joint");

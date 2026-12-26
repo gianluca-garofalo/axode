@@ -371,6 +371,29 @@ TEST(UrdfTest, ANameNextToTheRightOneIsNoMistake) {
             "none");
 }
 
+// From real files: the tips of some fingers have two inertias that differ, and the palm of a hand has
+// its own next to the link. Programs disagree about which one counts, or ignore it without a notice.
+// https://github.com/isaac-sim/IsaacGymEnvs/tree/main/assets/trifinger/robot_properties_fingers/urdf/pro
+TEST(UrdfTest, EveryElementExistsOnlyOnceAndInItsPlace) {
+  const std::string inertial =
+      R"(<inertial> <mass value="1"/> <inertia ixx="1" iyy="1" izz="1"/> </inertial> )";
+  EXPECT_EQ(MessageFor("<link name=\"a\">" + inertial + inertial + "</link>"),
+            "URDF, line 2: <link> 'a' has more than one <inertial>");
+  EXPECT_EQ(MessageFor("<link name=\"a\"/>" + inertial),
+            "URDF, line 2: <inertial> has to be inside of a <link>");
+  EXPECT_EQ(MessageFor(R"(<link name="a"> <inertial> <mass value="1"/> <mass value="2"/>
+                          <inertia ixx="1" iyy="1" izz="1"/> </inertial> </link>)"),
+            "URDF, line 2: <inertial> has more than one <mass>");
+  for (const std::string name : {"origin", "axis", "limit", "mimic"}) {
+    EXPECT_EQ(MessageForJoint("revolute", "<" + name + "/> <" + name + "/>"),
+              "URDF, line 3: <joint> 'j' has more than one <" + name + ">");
+  }
+  for (const std::string name : {"parent", "child"}) {  // each of them is there already
+    EXPECT_EQ(MessageForJoint("fixed", "<" + name + " link=\"a\"/>"),
+              "URDF, line 3: <joint> 'j' has more than one <" + name + ">");
+  }
+}
+
 // Names that the format or some programs know, but that do not matter here
 TEST(UrdfTest, ExtensionsAreIgnored) {
   EXPECT_EQ(MessageFor(R"(<material name="blue"/> <transmission/> <gazebo/> <ros2_control/>

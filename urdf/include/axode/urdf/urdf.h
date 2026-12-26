@@ -67,7 +67,8 @@ namespace internal {
 /// or `<limits>`, counts as a mistake and not as an extension. The exception is an attribute next
 /// to the right one, for example `iyx` if there is also `ixy`. An instruction for the program
 /// xacro, such as `<xacro:include>`, is a mistake as well, because parts of the robot would be
-/// missing.
+/// missing. So is an element such as `<inertial>` or `<axis>` that the same link or joint contains
+/// twice, and an `<inertial>` outside of a link.
 ///
 /// Throws `ModelError` if the text does not describe a robot. The message contains the number of
 /// the line with the mistake.
