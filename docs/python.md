@@ -51,7 +51,16 @@ There are also differences in the behavior:
   does not accept them. Mistakes in the description of a robot raise `axode.ModelError`.
 - **Results are copies.** `equation = dynamics.equation_of_motion` stays the same if `dynamics` is
   updated. The arrays that belong to an object are read-only, because a change would have no effect on
-  it.
+  it. A few packages refuse such arrays with the message `buffer source array is read-only`, for example
+  the solvers `daqp` and `quadprog`. Give them copies like `np.array(cost.hessian)`.
+- **Type hints.** Whether a result is an ordinary array or one with derivatives depends on the arguments,
+  so its type is `NDArray | overdot.Array`. For a type checker, use `overdot.value(x)` where you need an
+  ordinary one.
+- **Threads and processes.** Threads calculate one after the other, because each call holds the lock of
+  Python, and every thread needs its own `Kinematics`. Processes calculate at the same time. Arrays of
+  Overdot can be sent to them, but robots and the objects made from them cannot
+  (`cannot pickle 'axode._axode.RobotModel' object`). Load the robot in every process, for example with
+  the arguments `initializer` and `initargs` of `multiprocessing.Pool`.
 
 ## Speed
 

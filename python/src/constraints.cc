@@ -37,8 +37,9 @@ void AddLinearConstraints(nb::module_& m) {
                                    R"(Constraints ``lower <= A x <= upper`` on some variables ``x``.
 
 Together with a ``QuadraticCost``, they are the input of a solver for quadratic programs. This
-package does not contain one, but there are several on PyPI, such as ``proxsuite`` and ``osqp``. A
-bound that does not exist is infinite.
+package does not contain one, but there are several on PyPI, such as ``proxsuite`` and ``osqp``.
+Others, such as ``daqp`` and ``quadprog``, only accept arrays that they could change, so give them
+copies like ``np.array(cost.hessian)``. A bound that does not exist is infinite.
 
 Functions such as ``limit_motion`` add their rows to the constraints, which have to be cleared in
 every cycle. In this example, the foot of a robot stands still, and its joints respect their limits.
