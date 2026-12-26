@@ -56,7 +56,7 @@ TEST(RobotBuilderTest, AcceptsLongChains) {
   RobotBuilder builder("rope");
   std::string parent = "world";
   for (int i = 0; i < kNumLinks; ++i) {
-    std::string name = std::to_string(i);
+    const std::string name = std::to_string(i);
     builder.AddLink({.name = name, .parent = std::exchange(parent, name), .joint = kHinge});
   }
   const RobotModel model = builder.Build();

@@ -211,7 +211,7 @@ struct RobotData {
 /// Functions that return a vector allocate memory for it, so they belong to the preparation of a
 /// real-time loop. All others can be used in it: they write into their last argument, which has to
 /// have the right size.
-class RobotModel {  // NOLINT(cppcoreguidelines-special-member-functions): moving is copying
+class RobotModel {
  public:
   /// Nothing but the world.
   EIGEN_ALWAYS_INLINE RobotModel() : RobotModel(internal::RobotData()) {

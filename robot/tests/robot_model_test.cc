@@ -82,7 +82,7 @@ TEST(RobotModelTest, CopiesShareTheirData) {
 
 // A class takes a model, moves it into a member, and makes its calculations with the argument
 TEST(RobotModelTest, CanBeUsedAfterItWasMoved) {
-  RobotModel model = Branched();
+  RobotModel model = Branched();  // NOLINT(misc-const-correctness)
   const RobotModel first = std::move(model);
   EXPECT_EQ(model, first);  // NOLINT(bugprone-use-after-move)
   RobotModel second;

@@ -48,6 +48,11 @@ Checks: >
 HeaderFilterRegex: '/axode/.*\.h$'
 WarningsAsErrors: ''
 CheckOptions:
+  # Classes without functions for moving are copied instead. Moving a RobotModel copies it on
+  # purpose, so that a constructor can move its argument and use it afterwards
+  cppcoreguidelines-special-member-functions.AllowMissingMoveFunctions: true
+  performance-move-const-arg.CheckMoveToConstRef: false
+  performance-unnecessary-value-param.AllowedTypes: RobotModel
   readability-identifier-naming.NamespaceCase: lower_case
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase

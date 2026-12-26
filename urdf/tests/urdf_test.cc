@@ -249,7 +249,7 @@ TEST(UrdfTest, NumbersDoNotDependOnTheLanguageOfTheUser) {
       std::locale::global(std::locale(std::locale::classic(), new DecimalComma));
   // The functions of C have a language of their own, which stays the same if this one is missing
   for (const char* const name : {"de_DE.UTF-8", "de-DE", "C"}) {
-    std::setlocale(LC_NUMERIC, name);  // NOLINT(concurrency-mt-unsafe)
+    (void)std::setlocale(LC_NUMERIC, name);  // NOLINT(concurrency-mt-unsafe)
     EXPECT_EQ(ParseUrdf(kEverything).limits().upper[1], 0.5) << name;
   }
   std::locale::global(previous);
