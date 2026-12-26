@@ -26,9 +26,10 @@ namespace axode {
 ///     ḋ = jacobian * v + obstacle_rate
 ///
 /// `ComputeDistance` provides it for capsules. For other shapes, fill it in with the results of
-/// another library. If `n` is the unit vector from the closest point of the second body to the
-/// closest point `p` of the first one, whose frame has the origin `x` and the Jacobian `J`, this
-/// body contributes `[n; (p - x) × n]ᵀ J`. The second body contributes with the opposite sign.
+/// another library. If `p` and `q` are the closest points of the first and the second body, the unit
+/// vector `n = (p - q) / d` has the right sign, also if the bodies overlap. The first body, whose
+/// frame has the origin `x` and the Jacobian `J`, contributes `[n; (p - x) × n]ᵀ J`. The second one
+/// contributes with the opposite sign, and with `q` instead of `p`.
 template <int kOrder = 0>
 struct BodyDistance {
   static_assert(0 <= kOrder && kOrder <= 4,
@@ -67,6 +68,15 @@ struct BodyDistance {
 /// The closest points slide along the bodies, and the derivatives take this into account. They jump
 /// when a closest point reaches the end of an axis, and they are large while two axes are almost
 /// parallel, because the closest points then move fast.
+///
+/// If two long capsules can become parallel, avoid their collision with more than one constraint.
+/// Otherwise, only the end that is closest at the moment is held, and the other one sinks. In the
+/// next cycle, they change their roles, so that both ends pass the margin step by step. Add one
+/// constraint for each end of both capsules, where an end is a ball:
+///
+/// @code
+/// const axode::Capsule end{rod.b, rod.b, rod.radius};
+/// @endcode
 template <int kMoreA, int kMoreB, int kOrder>
 void ComputeDistance(const MovingFrame<kMoreA>& frame_a, const Capsule& capsule_a,
                      const MovingFrame<kMoreB>& frame_b, const Capsule& capsule_b,
@@ -86,6 +96,18 @@ void ComputeDistance(const MovingFrame<kMore>& frame, const Capsule& capsule,
 ///
 /// The distance approaches the margin at most exponentially with this rate. In a control loop, this
 /// needs a time step of at most `1 / a`. A distance that is smaller than the margin grows back to it.
+///
+/// If an obstacle comes so fast that the limits of the joints leave no such velocity, a solver
+/// fails. To violate the margin as little as possible instead, add the row with one more variable
+/// that is expensive:
+///
+/// @code
+/// AvoidCollision(distance, 0.02, 10.0, alone);  // the variables are v
+/// axode::ConstraintRows<0> row = constraints.Append(1);  // the variables are [v; s]
+/// row.matrix << alone.matrix(), 1.0;
+/// row.lower = alone.lower();
+/// cost.AddDeviation(Eigen::VectorXd::Zero(1), 1e4, nv);
+/// @endcode
 template <int kMore, int kOrder>
 void AvoidCollision(const BodyDistance<kMore>& distance, double margin, double rate,
                     LinearConstraints<kOrder>& constraints);
