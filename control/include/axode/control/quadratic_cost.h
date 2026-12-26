@@ -67,7 +67,7 @@ class QuadraticCost {
     const auto& b = internal::Evaluate(target);
     const auto& w = internal::Evaluate(weights);
     for (Eigen::Index i = 0; i < a.rows(); i += kMaxRows) {
-      const Eigen::Index num_rows = std::min(kMaxRows, a.rows() - i);
+      const Eigen::Index num_rows = (std::min)(kMaxRows, a.rows() - i);
       rows_.topLeftCorner(size, num_rows) =
           internal::WithOrder<0>(a.middleRows(i, num_rows).transpose());
       target_.head(num_rows) = internal::WithOrder<0>(b.segment(i, num_rows));

@@ -18,6 +18,20 @@ if(AXODE_BUILD_URDF AND NOT MSVC)
   gtest_discover_tests(axode_without_exceptions_test DISCOVERY_TIMEOUT 60)
 endif()
 
+# All headers after the macros of <windows.h>
+set(content "#include \"${CMAKE_CURRENT_SOURCE_DIR}/windows_macros.h\"\n")
+add_library(axode_windows_macros OBJECT "${CMAKE_CURRENT_BINARY_DIR}/windows_macros.cc")
+target_link_libraries(axode_windows_macros PRIVATE axode_warnings)
+foreach(part IN ITEMS spatial mechanics robot urdf control)
+  if(TARGET axode::${part})
+    get_target_property(headers axode::${part} HEADER_SET)
+    list(TRANSFORM headers REPLACE ".+" "#include \"\\0\"\n")
+    string(APPEND content ${headers})
+    target_link_libraries(axode_windows_macros PRIVATE axode::${part})
+  endif()
+endforeach()
+file(CONFIGURE OUTPUT windows_macros.cc CONTENT "${content}" @ONLY)
+
 if(AXODE_INSTALL)
   # The examples have to compile and run with the installed library
   set(dir "${PROJECT_BINARY_DIR}/installation_test")

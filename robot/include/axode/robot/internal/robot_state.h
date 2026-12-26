@@ -53,7 +53,7 @@ void ComputeVelocity(const RobotModel& model, const Eigen::MatrixBase<Derived>& 
 /// finite, or a quaternion of the length zero. Then nothing changes.
 template <int kOrder>
 class RobotState {
-  static constexpr int kRate = std::max(kOrder - 1, 0);  // derivatives of the velocity
+  static constexpr int kRate = (std::max)(kOrder - 1, 0);  // derivatives of the velocity
 
  public:
   /// At rest in the neutral configuration. Messages begin with the name of the algorithm.

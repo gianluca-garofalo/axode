@@ -345,7 +345,7 @@ double LargestViolation(const LinearConstraints<kOrder>& constraints,
     const double below = internal::CoefficientOf(constraints.lower()[i], 0) - value;
     const double above = value - internal::CoefficientOf(constraints.upper()[i], 0);
     if (std::isnan(below) || std::isnan(above)) return kUnbounded;
-    result = std::max({result, below, above});
+    result = (std::max)({result, below, above});
   }
   return result;
 }
