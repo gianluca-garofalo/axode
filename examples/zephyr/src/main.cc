@@ -73,6 +73,7 @@ void Control(void* pointer, void* /*unused*/, void* /*unused*/) {
     }
     arm.Move(controller.torques(), kStep);
   }
+  k_timer_stop(&timer);  // it is on the stack of this thread, which ends now
 }
 
 /// Largest number of bytes that were used so far.
