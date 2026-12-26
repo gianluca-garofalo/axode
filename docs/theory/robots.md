@@ -259,6 +259,13 @@ $\Lambda$ and $\mu$ are the matrices $M_w$ and $C_w$ for $T = \bar J$, so $\dot\
 term $\kappa v$ is the influence of the other motions (`TaskDynamics`). Torques $J^T F$ act on the
 task like the force $F$, because $J \bar J = 1$.
 
+**Singular configurations.** If the joints cannot move the task in some direction $d$, for example the
+hand of a stretched-out arm away from its shoulder, then $d^T J = 0$ and $\Lambda$ does not exist. Close to
+such a configuration, $\Lambda$ is huge. The smallest singular value of $S J$ tells how close it is
+(`distance_to_singularity`). The diagonal matrix $S$ divides the rows of the same unit, such as the three of
+a position, by the root mean square of their lengths. So meters can be compared with radians, and the
+result does not depend on the axes, because all rows of a position have the same factor.
+
 **Constraints.** If a system has to satisfy $J \dot v = r - \dot J v$, its acceleration is as close as
 possible to that of the free system, $M^{-1} (\tau - C v - g)$. This is the principle of Gauss [UK92]. The
 distance is measured with the metric $M = L L^T$, which is Euclidean for $z = L^T \dot v$:
