@@ -195,8 +195,6 @@ TEST(ComputeDistanceTest, ABallInsideOfARodLeavesItAcrossItsAxis) {
   }
 }
 
-// One rod turns and slides in a plane that is a nanometer above the axis of the other one. The line
-// between the closest points is too short to tell its direction.
 /// Expects that the bodies move apart if the first one moves along the row for its position.
 void ExpectSeparation(const Capsule& a, const Capsule& b) {
   const auto d = DistanceBetween(a, b);
@@ -206,6 +204,7 @@ void ExpectSeparation(const Capsule& a, const Capsule& b) {
   EXPECT_NEAR(DistanceBetween(moved, b).distance, d.distance + kStep, 1e-14);
 }
 
+// The direction must not be along one of both axes
 TEST(ComputeDistanceTest, SeparatesAxesThatTouch) {
   const Vector3d x = Vector3d::UnitX();
   for (int i = 0; i < 50; ++i) {
@@ -222,6 +221,8 @@ TEST(ComputeDistanceTest, SeparatesAxesThatTouch) {
   ExpectSeparation({-x, 0.0 * x, 0.1}, {0.0 * x, x, 0.1});
 }
 
+// One rod turns and slides in a plane that is a nanometer above the axis of the other one. The line
+// between the closest points is too short to tell its direction.
 TEST(ComputeDistanceTest, IsAccurateIfTheAxesNearlyIntersect) {
   const auto distance_at = [](const auto& time) {
     constexpr int kOrder = overdot::kOrderOf<decltype(time)>;
@@ -240,6 +241,22 @@ TEST(ComputeDistanceTest, IsAccurateIfTheAxesNearlyIntersect) {
   expected << 0.0, 0.0, 1.0, 0.0, 0.1, 0.0;
   EXPECT_TRUE(IsNear(Value(d.jacobian), expected, 1e-14));
   ExpectConsistentDerivatives<2>([&](const auto& time) { return distance_at(time).jacobian; }, 0.0);
+}
+
+// Long lever arms cost accuracy: https://github.com/stephane-caron/pink/discussions/154
+TEST(ComputeDistanceTest, IsAccurateFarFromTheOrigin) {
+  const Eigen::Translation3d shift(1e6, -7e5, 2e5);  // with a precision of 1e-10
+  for (int i = 0; i < 20; ++i) {
+    const Pose<double> pose = SomePose(0.0, i);
+    const Pose<double> obstacle = SomePose(0.0, i + 50);
+    const Capsule a = SomeCapsule(i);
+    const Capsule b = SomeCapsule(i / 3 + 30);
+    const auto expected = DistanceBetween(FreeBody<0>(pose), a, overdot::Constant(obstacle), b);
+    const auto d = DistanceBetween(FreeBody<0>(shift * pose), a,
+                                   overdot::Constant(Pose<double>(shift * obstacle)), b);
+    EXPECT_NEAR(d.distance, expected.distance, 1e-9);
+    EXPECT_TRUE(IsNear(d.jacobian, expected.jacobian, 1e-8));
+  }
 }
 
 TEST(ComputeDistanceTest, RejectsWrongArguments) {
