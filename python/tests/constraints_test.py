@@ -120,6 +120,8 @@ def test_follow_reference(gain):
     assert_constraints(constraints, np.concatenate([jacobian, jacobian]), value, value)
     with pytest.raises(ValueError, match="order of task has to be at least 1, but it is 0"):
         axode.follow_reference(task, gain, axode.LinearConstraints(3, NV, order=1))
+    with pytest.raises(TypeError, match="expected a number, but got str_"):
+        axode.follow_reference(task, np.array(["3.0"])[0], constraints)  # like one from a file
 
 
 def test_rolling_wheel():

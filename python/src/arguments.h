@@ -70,7 +70,7 @@ template <typename T, int kOrder>
     return overdot::python::FromPlain<T>(x.object);
   } else {
     if constexpr (std::is_same_v<T, double>) {
-      if (overdot::python::IsPlainNumber(x.object)) return nb::cast<double>(x.object);
+      if (overdot::python::IsPlainNumber(x.object)) return overdot::python::FromPlain<T>(x.object);
     }
     overdot::python::ThrowPlainArray(name);
   }
@@ -107,7 +107,7 @@ struct NumberOrArray {
 /// Calls `f` with the number, or with the array as an object of the type `T`.
 template <typename T, typename F>
 decltype(auto) VisitNumberOrArray(const NumberOrArray& x, const F& f) {
-  if (x.is_number()) return f(nb::cast<double>(x.object));
+  if (x.is_number()) return f(overdot::python::FromPlain<double>(x.object));
   return f(overdot::python::FromPlain<T>(x.object));
 }
 
