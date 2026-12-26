@@ -31,6 +31,11 @@ namespace axode {
 /// torques.noalias() = regressor.torque() * parameters;
 /// @endcode
 ///
+/// Torques do not depend on all of the parameters, for example not on a mass on the axis of the
+/// first joint. So let an identification by least squares find the smallest change of values from
+/// a drawing, `π = π₀ + Y⁺ (τ - Y π₀)`. Without them, masses often become negative, and
+/// `WithInertialParameters` rejects those.
+///
 /// Each of the matrices has its own function for the update, which does not change the others. All
 /// of them need kinematics with at least one time derivative.
 ///
@@ -76,7 +81,7 @@ class Regressor {
   [[nodiscard]] const RobotModel& model() const { return model_; }
   /// `Y π = M(q) v̇ᵣ + C(q, v) vᵣ + g(q)` with the Coriolis matrix of the Christoffel symbols.
   [[nodiscard]] const Eigen::MatrixXd& torque() const { return torque_; }
-  /// `Y π = M(q) v`, the generalized momentum.
+  /// `Y π = M(q) v`, the generalized momentum. So `½ vᵀ Y π` is the kinetic energy.
   [[nodiscard]] const Eigen::MatrixXd& momentum() const { return momentum_; }
   /// `Y π = g(q)`
   [[nodiscard]] const Eigen::MatrixXd& gravity() const { return gravity_; }

@@ -33,6 +33,9 @@ namespace axode {
 /// They depend on more derivatives of the motion, which are given by a configuration or a velocity
 /// that knows them: `Update(path(overdot::Time<kOrder + 2>(t)))`.
 ///
+/// For the wrench that a force-torque sensor measures, describe the sensor as a `Joint::Free` that
+/// does not move: its torques are the force and the moment on everything behind it, along its axes.
+///
 /// All memory is allocated by the constructor, so `Update` can be used in a real-time loop. An
 /// object belongs to one thread, but the model can be shared.
 template <int kOrder = 0>

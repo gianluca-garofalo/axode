@@ -27,6 +27,10 @@ namespace axode {
 /// `model.Integrate(q, δq, 1.0, result)` computes. Without spherical and free joints, it is the
 /// difference between the coordinates.
 ///
+/// `τ` is the sum of all forces. If a part `Jᵀ w` of it comes from a wrench of the environment that
+/// does not change along the axes of the world, this part changes by `Σₖ ∂Jᵀ/∂qₖ w δqₖ`, and the
+/// motors have to provide the rest; see `JacobianPartials`.
+///
 /// @code
 /// axode::Kinematics<2> kinematics(model);
 /// axode::Linearization linearization(model);

@@ -25,6 +25,9 @@ namespace axode {
                                     const Eigen::Ref<const Eigen::VectorXd>& q);
 
 /// The same robot with other inertias, given as in `RobotModel::InertialParameters`.
+///
+/// Calculations keep the model with which they were made, so the new one needs its own `Kinematics`
+/// and so on.
 [[nodiscard]] RobotModel WithInertialParameters(
     const RobotModel& model, const Eigen::Ref<const Eigen::VectorXd>& parameters);
 
@@ -44,6 +47,14 @@ namespace axode {
 /// Everything that is connected to the world in `attachment` is connected to the frame `mount` of
 /// `base` instead. The names of the attachment are preceded by `prefix`. Throws `ModelError` if
 /// they are still the same as names of the base.
+///
+/// The gravity is that of the base. So this is also the way to change the gravity of a robot, or to
+/// mount it somewhere else, for example on a wall:
+///
+/// @code
+/// const RobotModel moon = RobotBuilder("moon").SetGravity({0.0, 0.0, -1.62}).Build();
+/// const RobotModel robot = Attach(moon, Frame(BodyId::kWorld, pose_of_the_robot), model);
+/// @endcode
 [[nodiscard]] RobotModel Attach(const RobotModel& base, const Frame& mount,
                                 const RobotModel& attachment, const std::string& prefix = {});
 
