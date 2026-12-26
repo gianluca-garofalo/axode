@@ -19,6 +19,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -77,7 +78,9 @@ void CheckMimic(const Link& link, const std::string& what) {
 
 /// A number that no other model has.
 std::uint32_t NextSerialNumber() {
-  static std::atomic<std::uint32_t> last = 0;
+  // A processor without atomic instructions, such as a Cortex-M0, would need a library for them
+  using Atomic = std::atomic<std::uint32_t>;
+  static std::conditional_t<Atomic::is_always_lock_free, Atomic, std::uint32_t> last = 0;
   return ++last;
 }
 
