@@ -87,6 +87,15 @@ class QuadraticCost {
 
   /// Adds `½ Σ wᵢ (xᵢ - cᵢ)²`, the deviation of some variables from the given values. These
   /// variables begin with the given one.
+  ///
+  /// If the variables are the velocities of an arm whose goal is out of reach, the arm trembles in
+  /// its stretched configuration. It comes to rest with a weight that grows with the square of the
+  /// error, and still reaches the goals that are within reach:
+  ///
+  /// @code
+  /// cost.AddLeastSquares(velocity.matrix(), velocity.lower(), 1.0);
+  /// cost.AddDeviation(VectorXd::Zero(nv), 1e-8 + 0.01 * velocity.lower().squaredNorm());
+  /// @endcode
   template <typename Values, typename Weights>
   void AddDeviation(const Eigen::MatrixBase<Values>& values,
                     const Eigen::MatrixBase<Weights>& weights, Eigen::Index first_variable = 0) {

@@ -159,6 +159,10 @@ void LimitVariables(const Eigen::MatrixBase<Lower>& lower, const Eigen::MatrixBa
                     Eigen::Index first_variable, LinearConstraints<kOrder>& constraints);
 
 /// Adds `J v = 0`, for example for a foot that stands on the ground.
+///
+/// This does not correct positions. If a robot is moved by integrating the velocities, the foot
+/// drifts a little in every time step. To keep it in place, use `FollowReference` with a task that
+/// tracks the pose that it had in the beginning.
 template <typename Jacobian, int kOrder>
 void KeepAtRest(const Eigen::MatrixBase<Jacobian>& jacobian,
                 LinearConstraints<kOrder>& constraints);
