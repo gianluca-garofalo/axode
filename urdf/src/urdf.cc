@@ -230,12 +230,15 @@ Inertia ReadInertia(const XMLElement& link) {
   CheckSpelling(*mass, {}, {"value"});
   CheckSpelling(*inertia, {}, {"ixy", "ixz", "iyz", "ixx", "iyy", "izz"});
 
+  // All numbers are read before `<<`: Eigen stops a debug build if an exception interrupts it
+  const double mass_value = ReadNumber(*mass, "value");
+  const Vector3d moments{ReadNumber(*inertia, "ixx"), ReadNumber(*inertia, "iyy"),
+                         ReadNumber(*inertia, "izz")};
+  const Vector3d products{ReadNumberOr(0.0, *inertia, "ixy"), ReadNumberOr(0.0, *inertia, "ixz"),
+                          ReadNumberOr(0.0, *inertia, "iyz")};
+  if (mass_value < 0.0) Fail(*mass, "must not be negative");
   InertialParameters parameters;
-  parameters << ReadNumber(*mass, "value"), Vector3d::Zero(),  //
-      ReadNumber(*inertia, "ixx"), ReadNumber(*inertia, "iyy"), ReadNumber(*inertia, "izz"),
-      ReadNumberOr(0.0, *inertia, "ixy"), ReadNumberOr(0.0, *inertia, "ixz"),
-      ReadNumberOr(0.0, *inertia, "iyz");
-  if (parameters[0] < 0.0) Fail(*mass, "must not be negative");
+  parameters << mass_value, Vector3d::Zero(), moments, products;
   return MapInertia(ReadOrigin(*inertial), Inertia::FromParameters(parameters));
 }
 

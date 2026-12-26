@@ -238,6 +238,20 @@ TEST(UrdfTest, MessagesSayWhatIsWrongAndWhere) {
             "URDF, line 2: <mass> must not be negative");
 }
 
+// Also in a debug build, where the assertions of Eigen are active
+TEST(UrdfTest, EveryMomentOfInertiaIsNecessary) {
+  const auto message_for = [](const std::string& attributes) {
+    return MessageFor(R"(<link name="a"> <inertial> <mass value="1"/> <inertia )" + attributes +
+                      "/> </inertial> </link>");
+  };
+  EXPECT_EQ(message_for(""), "URDF, line 2: <inertia> needs the attribute 'ixx'");
+  EXPECT_EQ(message_for(R"(ixx="1" izz="1")"), "URDF, line 2: <inertia> needs the attribute 'iyy'");
+  EXPECT_EQ(message_for(R"(ixx="1" iyy="1" izz="1" iyz="?")"),
+            "URDF, line 2: <inertia> has the attribute 'iyz' with the value '?' instead of 1 "
+            "finite number(s)");
+  EXPECT_EQ(message_for(R"(ixx="1" iyy="1" izz="1")"), "none");
+}
+
 TEST(UrdfTest, MisspelledNamesAreRejected) {
   EXPECT_EQ(MessageFor("<link name=\"a\">\n<inertail/> </link>"),
             "URDF, line 3: <inertail> is unknown; did you mean <inertial>?");
