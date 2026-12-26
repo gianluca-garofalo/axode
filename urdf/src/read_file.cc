@@ -19,9 +19,14 @@ std::string internal::ReadFile(const std::filesystem::path& file) {
   // For `<<`, it is also a failure if there is nothing to read
   if (!(text << std::ifstream(file, std::ios::binary).rdbuf()) &&
       std::filesystem::file_size(file, error) != 0) {
-    Throw<ModelError>("the file '" + file.string() + "' cannot be read");
+    Throw<ModelError>("the file '" + NameOf(file) + "' cannot be read");
   }
   return text.str();
+}
+
+std::string internal::NameOf(const std::filesystem::path& file) {
+  const std::u8string name = file.u8string();
+  return {name.begin(), name.end()};
 }
 
 }  // namespace axode

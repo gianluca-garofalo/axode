@@ -573,9 +573,16 @@ class UrdfFileTest : public testing::Test {
  protected:
   void Write(const std::string& content) const { std::ofstream(path_) << content; }
   void TearDown() override { std::filesystem::remove(path_); }
+  // In UTF-8, because `path::string` throws on Windows if the system does not know a character:
+  // https://github.com/microsoft/STL/blob/main/stl/src/filesystem.cpp
+  std::string Name() const {
+    const std::u8string name = path_.u8string();
+    return {name.begin(), name.end()};
+  }
 
-  const std::filesystem::path path_ = std::filesystem::path(testing::TempDir()) /
-                                      (std::to_string(std::random_device()()) + ".urdf");
+  const std::filesystem::path path_ =
+      (std::filesystem::path(testing::TempDir()) / std::to_string(std::random_device()())) +=
+      u8"\u03b1.urdf";
 };
 
 TEST_F(UrdfFileTest, DescribesARobot) {
@@ -586,7 +593,7 @@ TEST_F(UrdfFileTest, DescribesARobot) {
 TEST_F(UrdfFileTest, IsNamedInMessages) {
   Write("<robot>\n<link/> </robot>");
   EXPECT_EQ(MessageOf([&] { (void)LoadUrdf(path_); }),
-            path_.string() + ", line 2: <link> needs the attribute 'name'");
+            Name() + ", line 2: <link> needs the attribute 'name'");
   EXPECT_EQ(MessageOf([] { (void)LoadUrdf("/no/such/file"); }),
             "the file '/no/such/file' cannot be read");
   EXPECT_EQ(MessageOf([] { (void)LoadUrdf("/"); }), "the file '/' cannot be read");
@@ -595,8 +602,7 @@ TEST_F(UrdfFileTest, IsNamedInMessages) {
 // What is left if the program xacro fails: `xacro arm.xacro > arm.urdf`
 TEST_F(UrdfFileTest, CanBeEmpty) {
   Write("");
-  EXPECT_EQ(MessageOf([&] { (void)LoadUrdf(path_); }),
-            path_.string() + ", line 1: the text is empty");
+  EXPECT_EQ(MessageOf([&] { (void)LoadUrdf(path_); }), Name() + ", line 1: the text is empty");
 }
 
 }  // namespace

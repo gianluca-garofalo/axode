@@ -37,6 +37,9 @@ namespace internal {
 
 /// The text of a file. Throws `ModelError` if it cannot be read.
 [[nodiscard]] std::string ReadFile(const std::filesystem::path& file);
+/// The name of a file in UTF-8, for messages. On Windows, `path::string` throws an exception if a
+/// character does not exist in the language of the system.
+[[nodiscard]] std::string NameOf(const std::filesystem::path& file);
 /// `source` is what the messages call the text.
 [[nodiscard]] RobotModel ReadUrdf(std::string_view xml, std::string source,
                                   const UrdfOptions& options);
@@ -87,7 +90,7 @@ namespace internal {
 [[nodiscard]] EIGEN_ALWAYS_INLINE RobotModel LoadUrdf(const std::filesystem::path& file,
                                                       const UrdfOptions& options = {}) {
   internal::CheckBinaryCompatibility();
-  return internal::ReadUrdf(internal::ReadFile(file), file.string(), options);
+  return internal::ReadUrdf(internal::ReadFile(file), internal::NameOf(file), options);
 }
 
 }  // namespace axode
