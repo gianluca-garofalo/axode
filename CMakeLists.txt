@@ -39,6 +39,13 @@ if(NOT TARGET overdot::overdot)
   set(OVERDOT_INSTALL ${AXODE_INSTALL})  # if it was downloaded, whoever uses Axode needs it as well
   FetchContent_MakeAvailable(overdot)
 endif()
+# A project that contains Axode can have found, added or declared another version before
+get_target_property(dir overdot::overdot SOURCE_DIR)
+get_directory_property(version DIRECTORY "${dir}" DEFINITION overdot_VERSION)
+if(version AND version VERSION_LESS AXODE_OVERDOT_VERSION)
+  message(FATAL_ERROR "Axode needs Overdot ${AXODE_OVERDOT_VERSION}, but the project already has "
+                      "${version}, see ${dir}")
+endif()
 
 include(cmake/library.cmake)
 include(cmake/tests.cmake)

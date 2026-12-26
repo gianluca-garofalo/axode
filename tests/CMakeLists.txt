@@ -32,6 +32,13 @@ foreach(part IN ITEMS spatial mechanics robot urdf control)
 endforeach()
 file(CONFIGURE OUTPUT windows_macros.cc CONTENT "${content}" @ONLY)
 
+# A project gets a message if it has found an older version of Overdot before it adds Axode
+add_test(NAME OldOverdot
+         COMMAND "${CMAKE_COMMAND}" --fresh -S "${CMAKE_CURRENT_SOURCE_DIR}/old_overdot" -B
+                 "${CMAKE_CURRENT_BINARY_DIR}/old_overdot" -G "${CMAKE_GENERATOR}"
+                 "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}" "-DEigen3_DIR=${Eigen3_DIR}")
+set_tests_properties(OldOverdot PROPERTIES PASS_REGULAR_EXPRESSION "Axode needs Overdot")
+
 if(AXODE_INSTALL)
   # The examples have to compile and run with the installed library
   set(dir "${PROJECT_BINARY_DIR}/installation_test")
