@@ -61,6 +61,10 @@ There are also differences in the behavior:
   Overdot can be sent to them, but robots and the objects made from them cannot
   (`cannot pickle 'axode._axode.RobotModel' object`). Load the robot in every process, for example with
   the arguments `initializer` and `initargs` of `multiprocessing.Pool`.
+- **Your own modules in C++.** They can take and return arrays of Overdot, as its README shows. Do not
+  pass robots or other objects of Axode to them: if the module was compiled with other options, such as
+  `-march=native`, their matrices lie at other places in the memory, and the program crashes. Load the
+  robot in the module instead.
 
 ## Speed
 
