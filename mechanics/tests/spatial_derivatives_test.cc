@@ -20,6 +20,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <numbers>
 
 namespace axode {
 namespace {
@@ -72,6 +73,19 @@ TEST(SpatialDerivativesTest, LogarithmOfAPose) {
   }
 }
 
+// The division by the sine of the angle failed here elsewhere:
+// https://github.com/jrl-umi3218/SpaceVecAlg/issues/42
+TEST(SpatialDerivativesTest, LogarithmCloseToHalfATurn) {
+  for (const double distance : {1e-3, 1e-6, 1e-10, 1e-13}) {
+    const auto twist = TwistWithAngle(std::numbers::pi - distance, 1);
+    ExpectEqualDerivatives(Log(Exp(twist)), twist, 1e-10);
+    const Eigen::Vector3<Number<kOrder>> phi = twist.tail<3>();
+    const auto angle = sqrt(phi.dot(phi));
+    const auto scale = 2.0 * sin(0.5 * angle) / angle;
+    ExpectEqualDerivatives(RotationError(Exp(phi)), (phi * scale).eval(), 1e-12);
+  }
+}
+
 TEST(SpatialDerivativesTest, Interpolation) {
   const Pose<double> from = SomePose(0.0, 1);
   const Pose<double> to = SomePose(0.0, 2);
@@ -80,6 +94,14 @@ TEST(SpatialDerivativesTest, Interpolation) {
   // A screw motion has a constant twist along its own axes
   const Vector6<double> screw = Log(from.inverse() * to);
   ExpectEqualDerivatives(BodyTwist(pose), (overdot::Constant(screw) * Dt(progress)).eval(), 1e-11);
+
+  // Both poses can move as well
+  const Pose<Number<4>> a = SomePose(Time<4>(0.2), 1);
+  const Pose<Number<4>> b = SomePose(Time<4>(0.2), 2);
+  ExpectEqualDerivatives(Interpolate(a, b, 1.0).matrix(), b.matrix(), 1e-11);
+  const Number<4> rest = 1.0 - progress;
+  ExpectEqualDerivatives(Interpolate(a, b, progress).matrix(), Interpolate(b, a, rest).matrix(),
+                         1e-11);
 }
 
 TEST(SpatialDerivativesTest, MapsAcceptDifferentOrders) {

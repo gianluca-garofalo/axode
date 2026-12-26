@@ -13,6 +13,7 @@
 #include <unsupported/Eigen/MatrixFunctions>
 
 #include <numbers>
+#include <vector>
 
 namespace axode {
 namespace {
@@ -58,13 +59,30 @@ TEST(ExponentialTest, TinyAnglesKeepAllDigits) {
   EXPECT_TRUE(IsNear(Log(Exp(twist)), twist, 1e-24));
 }
 
+// The signs of an axis with equal or opposite entries were lost elsewhere:
+// https://github.com/stack-of-tasks/pinocchio/issues/1647
 TEST(ExponentialTest, LogarithmOfHalfATurn) {
-  for (int seed = 0; seed < 10; ++seed) {
-    const Vector3d axis = SomeTwist(1.0, seed).tail<3>();
+  std::vector<Vector3d> axes = {{1, 0, 0},  {0, 1, 0},  {0, 0, 1}, {1, -1, 0},
+                                {1, 0, -1}, {0, -1, 1}, {1, -1, 1}};
+  for (int seed = 0; seed < 10; ++seed) axes.emplace_back(SomeTwist(1.0, seed).tail<3>());
+  for (Vector3d axis : axes) {
+    axis.normalize();
     const Matrix3d rotation = 2.0 * axis * axis.transpose() - Matrix3d::Identity();
     const Vector3d phi = Log(rotation);  // the sign is arbitrary
     EXPECT_NEAR(phi.norm(), pi, 1e-14);
     EXPECT_NEAR(std::abs(phi.dot(axis)), pi, 1e-14);
+  }
+}
+
+// Rounding errors made the angle much larger than half a turn elsewhere:
+// https://github.com/borglab/gtsam/issues/886
+TEST(ExponentialTest, LogarithmOfARoundedMatrix) {
+  for (const double angle : {0.0, 1e-3, 1.0, 3.0, pi - 1e-3, pi - 1e-4}) {
+    for (int seed = 0; seed < 8; ++seed) {
+      const Vector3d phi = SomeTwist(angle, seed).tail<3>();
+      const Matrix3d rounded = 1e-6 * (1e6 * Exp(phi)).array().round();
+      EXPECT_TRUE(IsNear(Log(rounded), phi, 2e-6)) << angle;
+    }
   }
 }
 
