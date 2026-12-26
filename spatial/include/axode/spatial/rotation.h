@@ -38,6 +38,9 @@ template <typename Scalar>
 }
 
 /// Rate of change of a unit quaternion with the given angular velocity.
+///
+/// To integrate an angular velocity in small steps, use `Exp(dt * ω) * R`. A quaternion to which
+/// `dt` times this rate is added again and again becomes longer.
 template <typename Scalar>
 [[nodiscard]] Eigen::Quaternion<Scalar> QuaternionRate(
     const Eigen::Quaternion<Scalar>& q,
