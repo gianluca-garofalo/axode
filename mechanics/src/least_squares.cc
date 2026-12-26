@@ -31,7 +31,9 @@ LeastSquares::LeastSquares(Index rows, Index cols)
 void LeastSquares::Compute(const Eigen::MatrixXd& a, double relative_tolerance) {
   first_.setThreshold(relative_tolerance);
   first_.compute(a);
-  rank_ = first_.rank();
+  // Comparisons with NaN are false, so the rank would be too small, and the result would not show
+  // that something is wrong
+  rank_ = a.allFinite() ? first_.rank() : second_.cols();
   for (Index i = 0; i < rank_; ++i) {
     second_.col(i).head(i).setZero();
     second_.col(i).tail(second_.rows() - i) = first_.matrixQR().row(i).tail(second_.rows() - i);

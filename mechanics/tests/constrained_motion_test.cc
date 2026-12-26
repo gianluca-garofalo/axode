@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <limits>
 
 namespace axode {
 namespace {
@@ -131,6 +132,23 @@ TEST_F(ConstrainedMotionTest, AnyNumberOfConstraints) {
   ConstrainedMotion expected(0, kSize);
   expected.Update(equation_, velocity_, torques_);
   EXPECT_TRUE(IsNear(free.acceleration(), expected.acceleration(), 1e-14));
+}
+
+// Comparisons with NaN are false, so a solver can take such a constraint for one without effect:
+// https://github.com/google-deepmind/mujoco/commit/8d60957
+TEST_F(ConstrainedMotionTest, PassesOnNumbersThatAreNone) {
+  for (const double none : {std::nan(""), std::numeric_limits<double>::infinity()}) {
+    for (const Index rows : {1, 2}) {
+      ConstrainedMotion motion(rows, kSize);
+      for (Index i = 0; i < rows * kSize; ++i) {
+        MatrixX<1> jacobian = jacobian_.topRows(rows);
+        jacobian(i) = none;
+        motion.Update(equation_, velocity_, torques_, jacobian);
+        EXPECT_FALSE(motion.acceleration().allFinite());
+        EXPECT_FALSE(motion.constraint_force().allFinite());
+      }
+    }
+  }
 }
 
 TEST_F(ConstrainedMotionTest, WithoutConstraints) {
