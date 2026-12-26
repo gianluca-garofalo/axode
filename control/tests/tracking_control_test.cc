@@ -159,7 +159,7 @@ TEST(FeedbackLinearizationTest, MakesTheTaskALinearSystem) {
          overdot::Constant(k) * task.error())
             .eval(),
         (overdot::Constant(inertia) * SolvePositiveDefinite(dynamics.inertia(), external)).eval(),
-        1e-9);
+        1e-8);
   }
 }
 

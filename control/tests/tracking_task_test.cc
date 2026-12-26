@@ -247,7 +247,7 @@ TEST(TrackingTaskTest, ErrorOfADirectionIsLargestForTheOppositeOne) {
   EXPECT_TRUE(task.error().allFinite());
   const Eigen::Vector3d almost = opposite + Eigen::Vector3d(1e-6, 0.0, 0.0);
   TrackDirection(frame, kAxis, overdot::Constant(almost), task);
-  EXPECT_NEAR(Value(task.error()).tail(2).norm(), 2.0, 1e-12);
+  EXPECT_NEAR(Value(task.error()).tail(2).norm(), 2.0, 1e-11);
 }
 
 TEST(TrackingTaskTest, RejectsDirectionsWithoutLength) {

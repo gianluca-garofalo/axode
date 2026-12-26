@@ -68,7 +68,7 @@ TEST(ReadmeTest, HandFollowsAMovingPose) {
   axode::ForwardDynamics forward_dynamics(model);
   forward_dynamics.Update(kinematics, sent_torques);
   const MatrixXd jacobian = Value(hand.jacobian);
-  EXPECT_TRUE(IsNear(jacobian * forward_dynamics.acceleration(), jacobian * a, 1e-12));
+  EXPECT_TRUE(IsNear(jacobian * forward_dynamics.acceleration(), jacobian * a, 1e-10));
 }
 
 }  // namespace

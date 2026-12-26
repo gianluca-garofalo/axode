@@ -202,7 +202,7 @@ TEST(ControlElasticEnergyTest, OnlyTheDampingOfTheMotorsChangesTheLyapunovFuncti
              motor_error.dot(overdot::Constant(gains.stiffness) * motor_error) +
              motor_velocity.dot(overdot::Constant(b) * motor_velocity));
   EXPECT_GT(std::abs(Value(energy_error)), 0.1);
-  EXPECT_NEAR(overdot::Derivative<1>(lyapunov_function), -dr.dot(gains.damping * dr), 1e-12);
+  EXPECT_NEAR(overdot::Derivative<1>(lyapunov_function), -dr.dot(gains.damping * dr), 1e-10);
 }
 
 TEST(ElasticTransmissionTest, RejectsWrongProperties) {

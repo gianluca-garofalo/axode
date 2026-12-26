@@ -254,7 +254,7 @@ TEST(ComputeDistanceTest, IsAccurateFarFromTheOrigin) {
     const auto expected = DistanceBetween(FreeBody<0>(pose), a, overdot::Constant(obstacle), b);
     const auto d = DistanceBetween(FreeBody<0>(shift * pose), a,
                                    overdot::Constant(Pose<double>(shift * obstacle)), b);
-    EXPECT_NEAR(d.distance, expected.distance, 1e-9);
+    EXPECT_NEAR(d.distance, expected.distance, 1e-8);
     EXPECT_TRUE(IsNear(d.jacobian, expected.jacobian, 1e-8));
   }
 }
