@@ -172,7 +172,7 @@ TEST(PosesTest, RollPitchAndYaw) {
   const axode::RobotModel model = axode::ParseUrdf(
       R"(<robot name="r"> <link name="a"/> <link name="b"/> <joint name="j" type="fixed">
            <parent link="a"/> <child link="b"/> <origin rpy="0.3 -0.7 1.9"/> </joint> </robot>)");
-  axode::Kinematics<0> kinematics(model);
+  const axode::Kinematics<0> kinematics(model);
   EXPECT_TRUE(IsNear(kinematics.PoseOf(model.FindFrame("b")).linear(), rotation, 1e-14));
 
   const Vector3d rates(0.4, -0.2, 0.7);  // of yaw, pitch and roll

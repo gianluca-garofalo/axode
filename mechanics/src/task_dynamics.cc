@@ -41,7 +41,7 @@ TaskDynamics<kOrder>::TaskDynamics(Index rows, Index nv, double min_distance_to_
 
 template <int kOrder>
 double TaskDynamics<kOrder>::MeasureDistance(std::span<const Index> group_sizes) {
-  internal::Require(std::accumulate(group_sizes.begin(), group_sizes.end(), Index(0)) == rows(),
+  internal::Require(std::accumulate(group_sizes.begin(), group_sizes.end(), Index{0}) == rows(),
                     "TaskDynamics: the sizes of the groups do not fit the number of rows");
   // The squares of the singular values are the eigenvalues of J Jᵀ
   sum_.noalias() = jacobian_transposed_[0].transpose() * jacobian_transposed_[0];
