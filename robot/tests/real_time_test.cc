@@ -23,9 +23,12 @@
 #include <Eigen/Core>
 #include <gtest/gtest.h>
 
+#include <vector>
+
 namespace axode {
 namespace {
 
+using Eigen::MatrixXd;
 using Eigen::VectorXd;
 using overdot::Number;
 using overdot::Time;
@@ -175,6 +178,101 @@ TEST_P(RealTimeTest, CalculationsWithoutDerivatives) {
   EXPECT_EQ(CountAllocations([&] { regressor.UpdateGravity(kinematics); }), 0);
   EXPECT_EQ(CountAllocations([&] { regressor.UpdateCoriolisTransposed(kinematics); }), 0);
   EXPECT_EQ(CountAllocations([&] { torques_.noalias() = regressor.torque() * parameters; }), 0);
+}
+
+/// One object for every calculation.
+class Calculations {
+ public:
+  explicit Calculations(const RobotModel& model)
+      : kinematics_(model),
+        tool_(model, "tool", "0"),
+        centroidal_(model),
+        inverse_dynamics_(model),
+        forward_dynamics_(model),
+        linearization_(model),
+        system_(model.nv()),
+        partials_(model, "tool"),
+        regressor_(model),
+        error_(model),
+        neutral_(model.NeutralConfiguration()) {
+    for (const auto factorization :
+         {CoriolisFactorization::kChristoffel, CoriolisFactorization::kAdjoint,
+          CoriolisFactorization::kMomentum, CoriolisFactorization::kRotational}) {
+      dynamics_.emplace_back(model, factorization);
+    }
+  }
+
+  /// Updates all of them for a motion, and returns their results.
+  [[nodiscard]] std::vector<MatrixXd> ResultsFor(const VectorX<2>& path) {
+    std::vector<MatrixXd> results;
+    const auto add = [&](const MatrixXd& result) { results.push_back(result); };
+    const auto add_with_rate = [&](const auto& result) {
+      add(overdot::Value(result));
+      add(overdot::Derivative<1>(result));
+    };
+    kinematics_.Update(path);
+    tool_.Update(kinematics_);
+    add_with_rate(tool_.pose.matrix());
+    add_with_rate(tool_.jacobian);
+    for (DynamicMatrices<1>& dynamics : dynamics_) {
+      dynamics.Update(kinematics_);
+      add_with_rate(dynamics.equation_of_motion().mass_matrix);
+      add_with_rate(dynamics.equation_of_motion().coriolis_matrix);
+      add_with_rate(dynamics.equation_of_motion().gravity_torques);
+    }
+    centroidal_.Update(kinematics_);
+    MatrixWith<1> momentum(6, kinematics_.model().nv());
+    centroidal_.CentroidalMomentumMatrix(momentum);
+    add_with_rate(centroidal_.CenterOfMass());
+    add_with_rate(momentum);
+    inverse_dynamics_.Update(path);
+    add(inverse_dynamics_.torques());
+    const VectorXd v = overdot::Value(kinematics_.velocity());
+    forward_dynamics_.Update(kinematics_, v);
+    add(forward_dynamics_.acceleration());
+    linearization_.Update(kinematics_);
+    system_.Update(linearization_);
+    add(linearization_.damping_matrix());
+    add(linearization_.stiffness_matrix());
+    add(system_.state_matrix());
+    partials_.Update(kinematics_);
+    for (const Matrix6X<double>& partial : partials_.partials()) add(partial);
+    regressor_.UpdateTorque(kinematics_, v, v);
+    regressor_.UpdateMomentum(kinematics_);
+    regressor_.UpdateGravity(kinematics_);
+    regressor_.UpdateCoriolisTransposed(kinematics_);
+    add(regressor_.torque());
+    add(regressor_.momentum());
+    add(regressor_.gravity());
+    add(regressor_.coriolis_transposed());
+    error_.Update(kinematics_, views::Constant(neutral_));
+    add_with_rate(error_.error());
+    add_with_rate(error_.reference_velocity());
+    return results;
+  }
+
+ private:
+  Kinematics<2> kinematics_;
+  FrameMotion<1> tool_;
+  std::vector<DynamicMatrices<1>> dynamics_;
+  CentroidalDynamics<1> centroidal_;
+  InverseDynamics<> inverse_dynamics_;
+  ForwardDynamics forward_dynamics_;
+  Linearization linearization_;
+  StateSpace system_;
+  JacobianPartials partials_;
+  Regressor regressor_;
+  ConfigurationError<1> error_;
+  VectorXd neutral_;
+};
+
+// An acceleration was always that of the first state elsewhere, because it was stored:
+// https://github.com/robotology/idyntree/commit/5eec4d4
+TEST_P(RealTimeTest, ResultsDoNotDependOnEarlierOnes) {
+  const VectorX<2> path = SomeMotion(model_, Time<2>(kTime));
+  Calculations used(model_);
+  (void)used.ResultsFor(SomeMotion(model_, Time<2>(kTime), 1));
+  EXPECT_EQ(used.ResultsFor(path), Calculations(model_).ResultsFor(path));
 }
 
 INSTANTIATE_TEST_SUITE_P(, RealTimeTest, testing::Values(0, kFirstRobotWithFollowers),

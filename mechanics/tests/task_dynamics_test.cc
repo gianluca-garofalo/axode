@@ -215,6 +215,20 @@ TEST(TaskDynamicsTest, KeepsItsResultsIfItFails) {
   EXPECT_EQ(dynamics.jacobian_inverse(), expected.jacobian_inverse());
 }
 
+TEST(TaskDynamicsTest, CanBeUpdatedAgain) {
+  const EquationOfMotion<1> equation = SomeEquation<1>(kSize);
+  TaskDynamics<1> dynamics(kTask, kSize);
+  Check(dynamics.Update(equation, SomeMatrix(Time<2>(kTime), kTask, kSize, 6)));
+  EXPECT_FALSE(dynamics.Update(equation, MatrixX<2>::Zero(kTask, kSize)).ok());
+  Check(dynamics.Update(equation, SomeMatrix(Time<2>(kTime), kTask, kSize, 5)));
+  const TaskDynamics<1> expected = SomeTask<1>();
+  EXPECT_EQ(dynamics.inertia(), expected.inertia());
+  EXPECT_EQ(dynamics.coriolis_matrix(), expected.coriolis_matrix());
+  EXPECT_EQ(dynamics.coupling_matrix(), expected.coupling_matrix());
+  EXPECT_EQ(dynamics.gravity_force(), expected.gravity_force());
+  EXPECT_EQ(dynamics.jacobian_inverse(), expected.jacobian_inverse());
+}
+
 TEST(TaskDynamicsTest, AcceptsConfigurationsCloseToASingularity) {
   MatrixX<1> j = SomeMatrix(Time<1>(kTime), kTask, kSize, 5);
   j.row(2) = j.row(0) - 2.0 * j.row(1) + 1e-4 * j.row(2);
