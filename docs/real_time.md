@@ -166,14 +166,14 @@ one chain:
 
 | | 7 joints | 33 joints |
 |---|---|---|
-| instructions per control cycle, on a Cortex-M7 | 121,000 | 591,000 |
+| instructions per control cycle, on a Cortex-M7 | 130,000 | 611,000 |
 | stack for a control cycle | 5 kB | 12 kB |
 | stack to make the model | 3 kB | 3 kB |
 | heap for the model | 7 kB | 40 kB |
 | heap for the controller | 19 kB | 96 kB |
 
-The number of instructions hardly changes: in 500 cycles of the example, it was between 120,500 and
-121,700. The whole program needs 220 kB of flash memory, which includes Zephyr, a simulation of the arm
+The number of instructions hardly changes: in 500 cycles of the example, it was between 129,300 and
+131,000. The whole program needs 220 kB of flash memory, which includes Zephyr, a simulation of the arm
 and the output of text. The number of joints makes no difference for it.
 
 Models can be made with `RobotBuilder`, as in the example, or by `ParseUrdf` from a text in the flash
