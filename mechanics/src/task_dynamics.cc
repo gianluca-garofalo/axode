@@ -49,8 +49,9 @@ double TaskDynamics<kOrder>::MeasureDistance(std::span<const Index> group_sizes)
   for (const Index size : group_sizes) {
     if (size == 0) continue;
     const double mean = sum_.diagonal().segment(first, size).mean();
-    // Rows of a robot in any reasonable unit that are shorter than this consist of rounding errors
-    constexpr double kShortest = 1e-12;
+    // Rows of a robot in any reasonable unit that are shorter than this consist of rounding errors,
+    // such as those of an angle of 1.57079632679 in a file
+    constexpr double kShortest = 1e-9;
     if (mean < kShortest * kShortest) return 0.0;
     sum_.middleRows(first, size) /= std::sqrt(mean);
     sum_.middleCols(first, size) /= std::sqrt(mean);

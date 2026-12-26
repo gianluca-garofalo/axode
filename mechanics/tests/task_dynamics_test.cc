@@ -188,7 +188,8 @@ TEST(TaskDynamicsTest, NoticesAnArmThatIsAlmostStretchedOutInAnyDirection) {
   }
 }
 
-// Only rounding errors are left of the row, for example because the cosine of pi / 2 is 6e-17
+// Only rounding errors are left of the row, for example because the cosine of pi / 2 is 6e-17, or
+// because a file with the angles of a robot contains 1.57079632679
 TEST(TaskDynamicsTest, RejectsRowsThatConsistOfRoundingErrors) {
   TaskDynamics two_rows(2, 2, 0.0);
   EXPECT_FALSE(
@@ -197,8 +198,10 @@ TEST(TaskDynamicsTest, RejectsRowsThatConsistOfRoundingErrors) {
   TaskDynamics one_row(1, kSize, 0.0);
   const MatrixX<1> j = SomeMatrix(Time<1>(kTime), 1, kSize, 5);
   EXPECT_TRUE(one_row.Update(SomeEquation<0>(kSize), j).ok());
-  EXPECT_FALSE(one_row.Update(SomeEquation<0>(kSize), MatrixX<1>(1e-16 * j)).ok());
-  EXPECT_EQ(one_row.distance_to_singularity(), 0.0);
+  for (const double error : {1e-16, 5e-12}) {
+    EXPECT_FALSE(one_row.Update(SomeEquation<0>(kSize), MatrixX<1>(error * j)).ok());
+    EXPECT_EQ(one_row.distance_to_singularity(), 0.0);
+  }
 }
 
 TEST(TaskDynamicsTest, KeepsItsResultsIfItFails) {
