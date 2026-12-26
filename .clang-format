@@ -1,0 +1,22 @@
+BasedOnStyle: Google
+Language: Cpp
+Standard: c++20
+ColumnLimit: 100
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortIfStatementsOnASingleLine: WithoutElse
+DerivePointerAlignment: false
+IndentRequiresClause: true
+PointerAlignment: Left
+ReflowComments: false  # would break formulas
+RequiresClausePosition: OwnLine
+# "test_support/...", the libraries of this repository, other libraries, standard library
+IncludeBlocks: Regroup
+IncludeCategories:
+  - Regex: '^"'
+    Priority: 1
+  - Regex: '^<(overdot|knotwise|axode)/'
+    Priority: 2
+  - Regex: '^<(Eigen|unsupported/Eigen|GLFW|benchmark|daqp|gtest|mujoco|nanobind|ruckig|tinyxml2)'
+    Priority: 3
+  - Regex: '.*'
+    Priority: 4

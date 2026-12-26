@@ -1,0 +1,122 @@
+# Builds and runs all tests: for every change of the branch "main", for every pull request, and
+# before a release.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:  # by release.yml
+  workflow_dispatch:  # by hand, only for a system on which nobody has tried the library yet
+    inputs:
+      system:
+        type: choice
+        options: [macos-15, windows-2022]
+
+permissions:
+  contents: read
+
+concurrency:  # nobody waits for the result of an older change
+  group: ci-${{ github.ref }}-${{ inputs.system }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: git ls-files '*.h' '*.cc' | xargs clang-format-18 --dry-run --Werror
+      - run: pipx run ruff==0.17.8 check && pipx run ruff==0.17.8 format --check
+
+  test:
+    if: github.event_name != 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:  # Ubuntu contains Eigen 3.4
+          - { runner: ubuntu-24.04, compiler: g++-14, eigen: 5.0.1 }
+          - { runner: ubuntu-24.04, compiler: clang++-16 }
+          - { runner: ubuntu-24.04-arm, compiler: g++-13 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    env:
+      CXX: ${{ matrix.compiler }}
+      # Compiling everything takes long, so later runs reuse the results of earlier ones
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 500M
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the libraries that the tests need
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            ccache libeigen3-dev libgtest-dev libtinyxml2-dev
+
+      - name: Install a newer Eigen
+        if: matrix.eigen
+        run: |
+          mkdir ../eigen
+          address=https://gitlab.com/libeigen/eigen/-/archive
+          curl -sSfL --retry 5 "$address/$VERSION/eigen-$VERSION.tar.gz" |
+            tar -xz --strip-components=1 -C ../eigen
+          cmake -S ../eigen -B ../eigen/build \
+            -DBUILD_TESTING=OFF -DEIGEN_BUILD_BLAS=OFF -DEIGEN_BUILD_LAPACK=OFF
+          sudo cmake --install ../eigen/build
+        env:
+          VERSION: ${{ matrix.eigen }}
+
+      - uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.runner }}-${{ matrix.compiler }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.runner }}-${{ matrix.compiler }}-
+
+      - name: Build
+        run: |
+          cmake --preset release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          cmake --build --preset release --parallel "$(nproc)"  # more need too much memory
+          ccache --show-stats
+
+      - name: Test
+        run: ctest --preset release --parallel "$(nproc)" --no-tests=error
+
+  python:  # with a new version of Python; the workflow "wheels" tests the oldest one
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install "overdot @ git+https://github.com/gianluca-garofalo/overdot.git@v0.4.0"
+      - run: pip install --verbose . pytest mujoco
+      - run: pytest python
+
+  other_system:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ inputs.system }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the libraries that the tests need
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            vcpkg install --triplet x64-windows eigen3 gtest tinyxml2
+            vcpkg_dir="$(cygpath --mixed "$VCPKG_INSTALLATION_ROOT")"
+            echo "CMAKE_TOOLCHAIN_FILE=$vcpkg_dir/scripts/buildsystems/vcpkg.cmake" >> "$GITHUB_ENV"
+          else
+            brew install eigen googletest tinyxml2
+          fi
+
+      - name: Build and test
+        run: |
+          cmake --preset release ${{ runner.os == 'Windows' && '-G "Visual Studio 17 2022"' || '' }}
+          cmake --build --preset release --config Release
+          ctest --preset release --build-config Release --no-tests=error

@@ -1,0 +1,55 @@
+# What robot models provide and control laws need: moving frames and equations of motion
+axode_add_library(
+  mechanics
+  HEADERS
+  constrained_motion.h
+  decoupled_equation_of_motion.h
+  equation_of_motion.h
+  internal/as_numbers.h
+  internal/binary_compatibility.h
+  internal/cholesky.h
+  internal/equation_coefficients.h
+  internal/least_squares.h
+  internal/order_of_result.h
+  internal/taylor.h
+  internal/with_order.h
+  moving_frame.h
+  moving_pose.h
+  status.h
+  task_dynamics.h
+  types.h
+  velocity_change.h
+  SOURCES
+  binary_compatibility.cc
+  cholesky.cc
+  constrained_motion.cc
+  decoupled_equation_of_motion.cc
+  least_squares.cc
+  moving_frame.cc
+  status.cc
+  task_dynamics.cc
+  velocity_change.cc
+  NEEDS
+  axode::spatial
+  overdot::overdot)
+axode_add_tests(
+  mechanics
+  MISUSE
+  misuse.cc
+  algorithms_test.cc
+  constrained_motion_test.cc
+  decoupled_equation_of_motion_test.cc
+  equation_of_motion_test.cc
+  moving_frame_test.cc
+  moving_pose_test.cc
+  real_time_test.cc
+  spatial_derivatives_test.cc
+  status_test.cc
+  task_dynamics_test.cc
+  velocity_change_test.cc)
+axode_add_mismatch_test(mechanics ALIGNMENT "EquationOfMotion<0>(1)"
+                           axode/mechanics/equation_of_motion.h)
+axode_add_mismatch_test(mechanics ALLOCATION "EquationOfMotion<0>(1)"
+                           axode/mechanics/equation_of_motion.h)
+axode_add_mismatch_test(mechanics ALLOCATION "MovingFrame<0>(1)"
+                           axode/mechanics/moving_frame.h)

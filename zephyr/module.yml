@@ -1,0 +1,9 @@
+# Makes this repository a module of a Zephyr workspace, see docs/installation.md
+name: axode
+build:
+  cmake: zephyr
+  kconfig: zephyr/Kconfig
+  depends:
+    - overdot
+samples:
+  - examples/zephyr

@@ -1,0 +1,30 @@
+include(CMakeFindDependencyMacro)
+
+# Every part of Axode has a file of its own, which also loads what the part needs
+set(_axode_parts ${axode_FIND_COMPONENTS})
+if(NOT _axode_parts)
+  set(_axode_parts "@parts@")
+endif()
+
+# Loads an optional part if everything that it needs is there. Otherwise, the package is found
+# without it, because the variables that say the opposite do not leave this function.
+function(_axode_load_optional part)
+  set(axode_FIND_REQUIRED FALSE)
+  include("${CMAKE_CURRENT_LIST_DIR}/axode-${part}.cmake" OPTIONAL)
+endfunction()
+
+foreach(_part IN LISTS _axode_parts)
+  if(axode_FIND_COMPONENTS AND NOT axode_FIND_REQUIRED_${_part})
+    _axode_load_optional(${_part})
+  else()
+    include("${CMAKE_CURRENT_LIST_DIR}/axode-${_part}.cmake" OPTIONAL RESULT_VARIABLE _file)
+    if(NOT _file)
+      set(axode_FOUND FALSE)
+      set(axode_NOT_FOUND_MESSAGE "axode::${_part} is not installed.")
+    endif()
+  endif()
+  if(TARGET axode::${_part})
+    set(axode_${_part}_FOUND TRUE)
+  endif()
+endforeach()
+unset(_axode_parts)

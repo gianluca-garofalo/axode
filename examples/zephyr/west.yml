@@ -1,0 +1,13 @@
+# A workspace with everything that this example needs, see ../README.md
+manifest:
+  projects:
+    - name: zephyr
+      url: https://github.com/zephyrproject-rtos/zephyr
+      revision: v4.5.1
+      clone-depth: 1
+      import:
+        name-allowlist:
+          - cmsis_6  # for processors of Arm. Real boards also need the files of their manufacturer,
+                     # for example hal_nxp or hal_stm32
+  self:
+    import: zephyr/west.yml

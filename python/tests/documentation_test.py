@@ -1,0 +1,61 @@
+"""Runs the examples of the documentation."""
+
+import pathlib
+import re
+
+import numpy as np
+import pytest
+
+import axode
+import overdot
+
+ROOT = pathlib.Path(__file__).parents[2]
+
+
+def run_examples(file, **names):
+    """Runs all Python code of a Markdown file, block after block, as a single program.
+
+    The program can use the given names. Returns all names that exist at the end, so that a test can
+    go on with them.
+    """
+    text = file.read_text(encoding="utf-8")
+    blocks = list(re.finditer(r"^```python\n(.*?)^```$", text, re.MULTILINE | re.DOTALL))
+    assert blocks, f"there are no examples in {file}"
+    for block in blocks:
+        lines_before = text.count("\n", 0, block.start(1))  # messages contain the right number then
+        exec(compile("\n" * lines_before + block[1], str(file), "exec"), names)
+    return names
+
+
+@pytest.fixture(autouse=True)
+def folder_with_robots(monkeypatch):
+    monkeypatch.chdir(ROOT / "examples" / "robots")
+
+
+def test_readme_of_the_repository():
+    names = run_examples(ROOT / "README.md", q=np.full(7, 0.5), v=np.zeros(7))
+    assert names["torques"].shape == (7,)
+
+
+def test_readme_of_the_package():
+    names = run_examples(ROOT / "python" / "README.md")
+    model, q = names["model"], np.full(7, 0.5)
+    assert names["torques"].shape == (7,)
+    # If the hand already is where it should be, the torques only support the weight of the arm
+    kinematics = axode.Kinematics(model, order=0)
+    kinematics.update(q)
+    goal = overdot.constant(kinematics.pose_of("hand"))
+    torques = names["compute_torques"](q, np.zeros(7), goal)
+    gravity = names["dynamics"].equation_of_motion.gravity_torques
+    np.testing.assert_allclose(torques, gravity, atol=1e-10)
+
+
+def test_notes_about_python():
+    names = run_examples(ROOT / "docs" / "python.md")
+    angle, rate = 0.3 * np.sin(1), 0.6 * np.cos(1)
+    np.testing.assert_allclose(
+        overdot.value(names["tip"]), [0.4 * np.cos(angle), 0.4 * np.sin(angle), angle + 0.2]
+    )
+    np.testing.assert_allclose(
+        names["velocity"], [-0.4 * rate * np.sin(angle), 0.4 * rate * np.cos(angle), rate]
+    )

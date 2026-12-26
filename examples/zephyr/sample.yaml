@@ -1,0 +1,14 @@
+# For Zephyr's program for tests: west twister -T axode/examples/zephyr
+sample:
+  name: Control loop of a robot arm
+common:
+  harness: console
+  harness_config:
+    type: one_line
+    regex:
+      - "^SUCCESS$"
+tests:
+  axode.robot_arm:
+    platform_allow: mps3/corstone300/an547
+    integration_platforms:
+      - mps3/corstone300/an547

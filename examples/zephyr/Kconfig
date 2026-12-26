@@ -1,0 +1,5 @@
+# The emulated processors calculate with double precision, but Zephyr does not know it
+configdefault CPU_HAS_FPU_DOUBLE_PRECISION
+	default y if BOARD_MPS3_CORSTONE300_AN547 || BOARD_MPS2_AN500
+
+source "Kconfig.zephyr"

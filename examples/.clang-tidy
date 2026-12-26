@@ -1,0 +1,3 @@
+# An exception that ends one of these small programs is a sufficient message
+InheritParentConfig: true
+Checks: '-bugprone-exception-escape'

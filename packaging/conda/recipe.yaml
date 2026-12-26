@@ -1,0 +1,62 @@
+# Package for conda. In the folder of the repository, after the package of Overdot was made:
+#
+#   rattler-build build --recipe packaging/conda --channel ./build/conda --channel conda-forge \
+#     --output-dir build/conda
+#
+# For a release, the source becomes the url and the sha256 of an archive.
+schema_version: 1
+
+context:
+  version: "0.4.0"  # a test compares it with CMakeLists.txt
+
+package:
+  name: axode
+  version: ${{ version }}
+
+source:
+  path: ../..
+  filter:
+    - LICENSE
+    - CMakeLists.txt
+    - cmake/**
+    - spatial/**
+    - mechanics/**
+    - robot/**
+    - urdf/**
+    - control/**
+
+build:
+  number: 0
+  skip: win
+  script:
+    - cmake -G Ninja -S . -B build $CMAKE_ARGS -DBUILD_SHARED_LIBS=ON
+    - cmake --build build --parallel $CPU_COUNT
+    - cmake --install build
+
+requirements:
+  build: [cmake, ninja, "${{ compiler('cxx') }}", "${{ stdlib('c') }}"]
+  host:
+    - overdot >=0.4.0,<0.5
+    - tinyxml2
+    # Programs need the version of Eigen and the alignment that Axode was compiled with
+    - eigen-abi-devel
+  run:
+    - overdot >=0.4.0,<0.5
+    - eigen
+  run_exports:
+    - ${{ pin_subpackage('axode', upper_bound='x.x.x') }}
+
+tests:
+  - script: cmake-package-check axode --targets axode::urdf axode::control
+    requirements:
+      run: [cmake-package-check, "${{ compiler('cxx') }}"]
+
+about:
+  homepage: https://github.com/gianluca-garofalo/axode
+  summary: Kinematics, dynamics and control of robots
+  license: BSD-2-Clause
+  license_file: LICENSE
+
+extra:
+  maintainers:
+    - Gianluca Garofalo

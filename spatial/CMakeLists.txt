@@ -1,0 +1,27 @@
+# Rotations, poses and twists for any type of numbers
+axode_add_library(
+  spatial
+  HEADERS
+  exponential.h
+  internal/exponential_coefficients.h
+  internal/is_rigid.h
+  internal/require.h
+  internal/scalar.h
+  interpolate.h
+  mean_pose.h
+  pose.h
+  pose_error.h
+  rotation.h
+  twist.h
+  types.h
+  NEEDS
+  Eigen3::Eigen)
+axode_add_tests(
+  spatial
+  exponential_test.cc
+  interpolate_test.cc
+  mean_pose_test.cc
+  pose_error_test.cc
+  pose_test.cc
+  rotation_test.cc
+  twist_test.cc)

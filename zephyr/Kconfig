@@ -1,0 +1,19 @@
+config AXODE
+	bool "Axode: kinematics, dynamics and control of robots"
+	depends on CPP
+	depends on STD_CPP_VERSION >= 202002
+	depends on REQUIRES_FULL_LIBCPP
+	select OVERDOT
+	imply FPU
+	imply FPU_SHARING
+	help
+	  Adds the CMake targets axode::spatial, axode::mechanics, axode::robot and
+	  axode::control. The application links those that it needs:
+
+	    target_link_libraries(app PRIVATE axode::robot axode::control)
+
+config AXODE_URDF
+	bool "Models of robots from URDF files"
+	depends on AXODE
+	help
+	  Adds the CMake target axode::urdf. It needs TinyXML-2.

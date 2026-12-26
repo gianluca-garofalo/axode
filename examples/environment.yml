@@ -1,0 +1,17 @@
+# Everything that Axode, its tests and the examples need, except for Ruckig and DAQP. The
+# README of this folder tells how to get these two.
+#
+#   conda env create --file examples/environment.yml
+#   conda activate axode-examples
+name: axode-examples
+channels:
+  - conda-forge
+dependencies:
+  - cmake >=3.24
+  - cxx-compiler
+  - eigen >=3.4
+  - glfw
+  - gtest
+  - libmujoco >=3.17
+  - ninja
+  - tinyxml2

@@ -1,0 +1,35 @@
+# Builds the package for Python and tests it, once for every kind of computer. The settings are in
+# pyproject.toml, in the section tool.cibuildwheel.
+name: wheels
+on:
+  workflow_call:  # by release.yml
+  workflow_dispatch:  # by hand, for one kind of computer. The run contains the package as an artifact
+    inputs:
+      system:
+        type: choice
+        options: [macos-15, windows-2022, ubuntu-24.04, ubuntu-24.04-arm]
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Nobody has tried macOS and Windows yet. When they work, they can be added to the list
+        system: ${{ fromJSON(inputs.system && format('["{0}"]', inputs.system) || '["ubuntu-24.04", "ubuntu-24.04-arm"]') }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install cibuildwheel==4.4.0
+      - run: python -m cibuildwheel
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel-${{ matrix.system }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error

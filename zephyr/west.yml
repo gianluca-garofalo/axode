@@ -1,0 +1,13 @@
+# What Axode needs in a Zephyr workspace, see docs/installation.md
+manifest:
+  projects:
+    - name: overdot
+      url: https://github.com/gianluca-garofalo/overdot
+      revision: v0.4.0
+      path: modules/lib/overdot
+      import: zephyr/west.yml  # adds Eigen
+    - name: tinyxml2  # only for axode::urdf
+      url: https://github.com/leethomason/tinyxml2
+      revision: 11.0.0
+      path: modules/lib/tinyxml2
+      clone-depth: 1

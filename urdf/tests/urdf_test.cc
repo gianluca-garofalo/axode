@@ -1,0 +1,433 @@
+#include "test_support/is_near.h"
+
+#include <axode/robot/inertia.h>
+#include <axode/robot/joint.h>
+#include <axode/robot/kinematics.h>
+#include <axode/robot/robot_builder.h>
+#include <axode/robot/robot_model.h>
+#include <axode/spatial/pose.h>
+#include <axode/urdf/urdf.h>
+
+#include <Eigen/Core>
+#include <Eigen/Geometry>
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <locale>
+#include <random>
+#include <string>
+
+namespace axode {
+namespace {
+
+using Eigen::AngleAxisd;
+using Eigen::Vector3d;
+using Eigen::VectorXd;
+using test_support::IsNear;
+
+/// A robot with every type of joint.
+constexpr const char* kEverything = R"(<?xml version="1.0"?>
+<robot name="everything">
+  <link name="base">
+    <inertial>
+      <origin xyz="0.1 0.2 0.3" rpy="0 0 1.5707963267948966"/>
+      <mass value="2"/>
+      <inertia ixx="1" iyy="2" izz="2.5" ixy="0.1" ixz="0.2" iyz="0.3"/>
+    </inertial>
+  </link>
+  <link name="flange">
+    <inertial> <mass value="1"/> <inertia ixx="1" iyy="1" izz="1"/> </inertial>
+  </link>
+  <link name="arm"/> <link name="slider"/> <link name="wheel"/> <link name="ball"/>
+  <link name="puck"/>
+  <joint name="weld" type="fixed">
+    <parent link="base"/> <child link="flange"/> <origin xyz="0 0 1"/> <axis xyz="0 0 0"/>
+  </joint>
+  <joint name="shoulder" type="revolute">
+    <parent link="flange"/> <child link="arm"/>
+    <origin xyz="0 0 0.5" rpy="0.1 0.2 0.3"/> <axis xyz="0 2 0"/>
+    <limit lower="-1" upper="2" velocity="3" effort="40"/>
+  </joint>
+  <joint name="rail" type="prismatic">
+    <parent link="arm"/> <child link="slider"/> <limit upper="0.5"/>
+  </joint>
+  <joint name="axle" type="continuous">
+    <parent link="slider"/> <child link="wheel"/> <axis xyz="0 0 1"/>
+    <limit lower="0" upper="0" velocity="5" effort="6"/>
+  </joint>
+  <joint name="air" type="floating"> <parent link="base"/> <child link="ball"/> </joint>
+  <joint name="ice" type="planar">
+    <parent link="base"/> <child link="puck"/> <axis xyz="0 0 1"/>
+  </joint>
+</robot>)";
+
+TEST(UrdfTest, ReadsTheTree) {
+  const RobotModel model = ParseUrdf(kEverything, {.merge_fixed_joints = false});
+  EXPECT_EQ(model.name(), "everything");
+  EXPECT_EQ(model.num_bodies(), 7);
+  EXPECT_EQ(model.nv(), 1 + 1 + 1 + 6 + 3);
+  const Body& arm = model.FindJoint("shoulder");
+  EXPECT_EQ(arm.name, "arm");
+  EXPECT_EQ(arm.parent, model.FindBody("flange").id);
+  EXPECT_EQ(model.FindBody("ball").joint.type(), Joint::Type::kFree);
+  EXPECT_EQ(model.FindBody("base").joint.type(), Joint::Type::kFixed);
+}
+
+TEST(UrdfTest, ReadsInertias) {
+  const RobotModel model = ParseUrdf(kEverything, {.merge_fixed_joints = false});
+  const Inertia& inertia = model.FindBody("base").inertia;
+  EXPECT_EQ(inertia.mass(), 2.0);
+  EXPECT_TRUE(IsNear(inertia.CenterOfMass(), Vector3d(0.1, 0.2, 0.3), 1e-14));
+  // Its axes are turned by 90 degrees: its x-axis is the y-axis of the link
+  Eigen::Matrix3d expected;
+  expected << 2.0, -0.1, -0.3,  //
+      -0.1, 1.0, 0.2,           //
+      -0.3, 0.2, 2.5;
+  EXPECT_TRUE(IsNear(inertia.InertiaAboutCenterOfMass(), expected, 1e-14));
+  EXPECT_EQ(model.FindBody("wheel").inertia.mass(), 0.0);
+}
+
+TEST(UrdfTest, ReadsPlacementsAndAxes) {
+  const RobotModel model = ParseUrdf(kEverything);
+  VectorXd q = model.NeutralConfiguration();
+  q[model.FindJoint("shoulder").q_index] = 0.7;
+  q[model.FindJoint("rail").q_index] = 0.4;  // along the x-axis, unless the file says otherwise
+  Kinematics<0> kinematics(model);
+  kinematics.Update(q);
+  const Pose<double> pose = kinematics.PoseOf(model.FindFrame("slider"));
+  // Roll, pitch and yaw are rotations about fixed axes, so the last factor is the first rotation
+  const Eigen::Matrix3d expected =
+      (AngleAxisd(0.3, Vector3d::UnitZ()) * AngleAxisd(0.2, Vector3d::UnitY()) *
+       AngleAxisd(0.1, Vector3d::UnitX()) * AngleAxisd(0.7, Vector3d::UnitY()))
+          .toRotationMatrix();
+  EXPECT_TRUE(IsNear(pose.linear(), expected, 1e-14));
+  EXPECT_TRUE(IsNear(pose.translation(),
+                     Vector3d(0.0, 0.0, 1.5) + expected * Vector3d(0.4, 0.0, 0.0), 1e-14));
+}
+
+TEST(UrdfTest, ReadsLimits) {
+  const RobotModel model = ParseUrdf(kEverything);
+  constexpr double kNone = DofLimits::kNone;
+  // Shoulder, rail and axle
+  EXPECT_EQ(model.limits().lower.head<3>(), Vector3d(-1.0, 0.0, -kNone));
+  EXPECT_EQ(model.limits().upper.head<3>(), Vector3d(2.0, 0.5, kNone));
+  EXPECT_EQ(model.limits().velocity.head<3>(), Vector3d(3.0, kNone, 5.0));
+  EXPECT_EQ(model.limits().effort.head<3>(), Vector3d(40.0, kNone, 6.0));
+}
+
+/// A joint in line 2 that connects the links a and b, in the given version of the format.
+std::string OneJoint(const std::string& version, const std::string& type,
+                     const std::string& content) {
+  return R"(<robot name="r" version=")" + version + R"("> <link name="a"/> <link name="b"/>
+    <joint name="j" type=")" +
+         type + R"("> <parent link="a"/> <child link="b"/>
+    )" + content +
+         "</joint> </robot>";
+}
+
+TEST(UrdfTest, OrientationsCanBeQuaternionsSinceVersion11) {
+  for (const std::string version : {"1.1", "1.2"}) {
+    const RobotModel model =
+        ParseUrdf(OneJoint(version, "fixed", R"(<origin xyz="1 2 3" quat_xyzw="0 0 3 4"/>)"));
+    const Pose<double> expected = Eigen::Translation3d(1.0, 2.0, 3.0) *
+                                  AngleAxisd(2.0 * std::atan2(3.0, 4.0), Vector3d::UnitZ());
+    EXPECT_TRUE(IsNear(model.FindFrame("b").offset.matrix(), expected.matrix(), 1e-14));
+  }
+}
+
+TEST(UrdfTest, MergesLinksThatAreFixedToEachOther) {
+  const RobotModel model = ParseUrdf(kEverything, {.root_joint = Joint::Free()});
+  EXPECT_EQ(model.num_bodies(), 6);
+  EXPECT_EQ(model.nv(), 6 + 12);
+  EXPECT_EQ(model.FindBody("base").inertia.mass(), 3.0);
+  EXPECT_EQ(model.FindFrame("flange").body, model.FindBody("base").id);
+}
+
+TEST(UrdfTest, ALinkCalledWorldIsTheWorld) {
+  constexpr const char* kText = R"(<robot name="r"> <link name="world"/> <link name="a"/>
+    <joint name="j" type="revolute"> <parent link="world"/> <child link="a"/> </joint> </robot>)";
+  const RobotModel model = ParseUrdf(kText);
+  EXPECT_EQ(model.num_bodies(), 1);
+  EXPECT_EQ(model.limits().upper[0], DofLimits::kNone);
+  EXPECT_THROW((void)ParseUrdf(kText, {.root_joint = Joint::Free()}), ModelError);
+}
+
+TEST(UrdfTest, TheJointOfTheRootNeverHasTheNameOfAnotherJoint) {
+  const auto robot_with = [](const std::string& joint) {
+    return ParseUrdf(
+        R"(<robot name="r"> <link name="base"/> <link name="a"/> <joint name=")" + joint +
+        R"(" type="revolute"> <parent link="base"/> <child link="a"/> </joint> </robot>)");
+  };
+  EXPECT_EQ(robot_with("base_joint").FindJoint("root_joint").name, "base");
+  EXPECT_EQ(robot_with("root_joint").FindJoint("root_joint").name, "a");
+}
+
+/// The numbers of a language in which one half is written 0,5.
+class DecimalComma : public std::numpunct<char> {
+ protected:
+  // NOLINTNEXTLINE(readability-identifier-naming)
+  [[nodiscard]] char do_decimal_point() const override { return ','; }
+};
+
+TEST(UrdfTest, NumbersCanBeWrittenInDifferentWays) {
+  const RobotModel model = ParseUrdf(R"(<robot name="r"> <link name="a"/> <link name="b"/>
+    <joint name="j" type="fixed"> <parent link="a"/> <child link="b"/>
+      <origin xyz=" +1.50e+0  -.25
+                    4.E-1 "/> </joint> </robot>)");
+  EXPECT_EQ(model.FindFrame("b").offset.translation(), Vector3d(1.5, -0.25, 0.4));
+}
+
+TEST(UrdfTest, NumbersDoNotDependOnTheLanguageOfTheUser) {
+  const std::locale previous =
+      std::locale::global(std::locale(std::locale::classic(), new DecimalComma));
+  const RobotModel model = ParseUrdf(kEverything);
+  std::locale::global(previous);
+  EXPECT_EQ(model.limits().upper[1], 0.5);
+}
+
+// --- Mistakes -----------------------------------------------------------------------------------
+
+/// The message of the error that a function throws.
+template <typename Function>
+std::string MessageOf(const Function& function) {
+  try {
+    function();
+  } catch (const ModelError& error) {
+    return error.what();
+  }
+  return "none";
+}
+
+/// The message for a robot that consists of the given text, which begins in line 2.
+std::string MessageFor(const std::string& content, const UrdfOptions& options = {}) {
+  return MessageOf(
+      [&] { (void)ParseUrdf("<robot name=\"r\">\n" + content + "\n</robot>", options); });
+}
+
+/// The same for a joint in line 3 that connects the links a and b.
+std::string MessageForJoint(const std::string& type, const std::string& content,
+                            const UrdfOptions& options = {}) {
+  return MessageFor("<link name=\"a\"/> <link name=\"b\"/>\n<joint name=\"j\" type=\"" + type +
+                        "\"> <parent link=\"a\"/> <child link=\"b\"/>\n" + content + "</joint>",
+                    options);
+}
+
+TEST(UrdfTest, MessagesSayWhatIsWrongAndWhere) {
+  EXPECT_EQ(MessageForJoint("screw", ""), "URDF, line 3: <joint> 'j' has the unknown type 'screw'");
+  EXPECT_EQ(MessageForJoint("", ""), "URDF, line 3: <joint> 'j' needs the attribute 'type'");
+  EXPECT_EQ(MessageForJoint("revolute", R"(<axis xyz="0 0 0"/>)"),
+            "URDF, line 4: <axis> must not be zero");
+  for (const std::string axis : {"0 1", "0 0 1 1", "0 0 one", "0 0 nan", "0 0 1e999", "0 0 1e",
+                                 "0 0 1,5", "0 0 +-1", "0 0-1", "0 0-1 0"}) {
+    EXPECT_EQ(MessageForJoint("revolute", "<axis xyz=\"" + axis + "\"/>"),
+              "URDF, line 4: <axis> has the attribute 'xyz' with the value '" + axis +
+                  "' instead of 3 finite number(s)");
+  }
+  EXPECT_EQ(MessageForJoint("revolute", R"(<limit lower="1" upper="-1"/>)"),
+            "URDF, line 4: <limit> has a lower limit above the upper one");
+  EXPECT_EQ(MessageForJoint("revolute", R"(<limit effort="-1"/>)"),
+            "URDF, line 4: <limit> must not be negative");
+
+  EXPECT_EQ(MessageFor(R"(<link name="a"> <inertial> <mass value="1"/> </inertial> </link>)"),
+            "URDF, line 2: <inertial> needs <mass> and <inertia>");
+  EXPECT_EQ(MessageFor(R"(<link name="a"> <inertial> <mass value="-1"/>
+                          <inertia ixx="1" iyy="1" izz="1"/> </inertial> </link>)"),
+            "URDF, line 2: <mass> must not be negative");
+}
+
+TEST(UrdfTest, MisspelledNamesAreRejected) {
+  EXPECT_EQ(MessageFor("<link name=\"a\">\n<inertail/> </link>"),
+            "URDF, line 3: <inertail> is unknown; did you mean <inertial>?");
+  EXPECT_EQ(MessageForJoint("fixed", R"(<origin xzy="0 0 1"/>)"),
+            "URDF, line 4: <origin> has the unknown attribute 'xzy'; did you mean 'xyz'?");
+
+  const auto meant = [](const std::string& message) {
+    const std::string question = "did you mean ";
+    const std::size_t begin = message.find(question);
+    return begin == std::string::npos ? message : message.substr(begin + question.size());
+  };
+  EXPECT_EQ(meant(MessageFor(R"(<Link name="a"/>)")), "<link>?");
+  EXPECT_EQ(meant(MessageFor(R"(<link name="a"/> <joints/>)")), "<joint>?");
+  EXPECT_EQ(meant(MessageFor(R"(<link nmae="a"/>)")), "'name'?");
+  EXPECT_EQ(meant(MessageFor(R"(<link name="a"> <inertia/> </link>)")), "<inertial>?");
+  const auto meant_in_inertial = [&](const std::string& content) {
+    return meant(MessageFor(R"(<link name="a"> <inertial> )" + content + "</inertial> </link>"));
+  };
+  EXPECT_EQ(meant_in_inertial(R"(<mas value="1"/>)"), "<mass>?");
+  EXPECT_EQ(meant_in_inertial(R"(<mass val="1"/> <inertia/>)"), "'value'?");
+  EXPECT_EQ(meant_in_inertial(R"(<mass value="1"/> <inertia iyx="0"/>)"), "'ixy'?");
+  const auto meant_in_joint = [&](const std::string& content) {
+    return meant(MessageForJoint("revolute", content));
+  };
+  EXPECT_EQ(meant_in_joint(R"(<orgin xyz="0 0 1"/>)"), "<origin>?");
+  EXPECT_EQ(meant_in_joint("<axes/>"), "<axis>?");
+  EXPECT_EQ(meant_in_joint(R"(<axis XYZ="0 0 1"/>)"), "'xyz'?");
+  EXPECT_EQ(meant_in_joint(R"(<origin ryp="0 0 1"/>)"), "'rpy'?");
+  EXPECT_EQ(meant_in_joint(R"(<limits effort="1"/>)"), "<limit>?");
+  EXPECT_EQ(meant_in_joint(R"(<limit velocty="1"/>)"), "'velocity'?");
+  EXPECT_EQ(meant_in_joint(R"(<mimick joint="k"/>)"), "<mimic>?");
+  EXPECT_EQ(meant_in_joint(R"(<mimic joint="j" multipler="2"/>)"), "'multiplier'?");
+}
+
+// Names that the format or some programs know, but that do not matter here
+TEST(UrdfTest, ExtensionsAreIgnored) {
+  EXPECT_EQ(MessageFor(R"(<material name="blue"/> <transmission/> <gazebo/> <ros2_control/>
+      <sensor/> <group/> <drake:joint/> <link name="a" type="arm" id="1"> <visual/> <collision/>
+      <contact/> <origin/> <inertial/> </link>)"),
+            "URDF, line 4: <inertial> needs <mass> and <inertia>");
+  EXPECT_EQ(MessageForJoint("revolute", R"(<calibration/> <dynamics damping="1"/>
+      <safety_controller/> <joint_properties/> <axis xyz="0 0 1" rpy="0 0 0"/>
+      <limit effort="1" acceleration="1" deceleration="1" jerk="1" current="1"/>)"),
+            "none");
+}
+
+TEST(UrdfTest, EveryVersionHasItsRules) {
+  const auto message_for = [](const std::string& version, const std::string& content) {
+    return MessageOf([&] { (void)ParseUrdf(OneJoint(version, "prismatic", content)); });
+  };
+  EXPECT_EQ(message_for("1.0", R"(<origin quat_xyzw="0 0 0 1"/>)"),
+            "URDF, line 3: <origin> needs <robot version=\"1.1\"> to use 'quat_xyzw'");
+  EXPECT_EQ(message_for("1.1", R"(<origin rpy="0 0 0" quat_xyzw="0 0 0 1"/>)"),
+            "URDF, line 3: <origin> has both 'rpy' and 'quat_xyzw'");
+  EXPECT_EQ(message_for("1.1", R"(<origin quat_xyzw="0 0 0 0"/>)"),
+            "URDF, line 3: <origin> has a quaternion of length zero");
+
+  EXPECT_EQ(message_for("1.1", R"(<limit upper="1"/>)"), "none");
+  EXPECT_EQ(message_for("1.2", R"(<limit upper="1"/>)"),
+            "URDF, line 3: <limit> needs the attribute 'lower'");
+  EXPECT_EQ(message_for("1.2", R"(<limit lower="1"/>)"),
+            "URDF, line 3: <limit> needs the attribute 'upper'");
+  EXPECT_EQ(message_for("1.2", R"(<limit lower="1" upper="2"/>)"), "none");
+
+  for (const std::string version : {"0.9", "1.3", "2.0"}) {
+    EXPECT_EQ(message_for(version, ""), "URDF, line 1: <robot> 'r' has the unknown version '" +
+                                            version + "', the known ones are 1.0 to 1.2");
+  }
+}
+
+TEST(UrdfTest, LinksHaveToFormATree) {
+  constexpr const char* kLinks = R"(<link name="a"/>
+<link name="b"/>
+<link name="c"/>
+)";
+  const auto joint = [](const std::string& name, const std::string& parent,
+                        const std::string& child) {
+    return R"(<joint name=")" + name + R"(" type="fixed"> <parent link=")" + parent +
+           R"("/> <child link=")" + child + "\"/> </joint>\n";
+  };
+  EXPECT_EQ(MessageFor(""), "URDF, line 1: <robot> 'r' has no root link");
+  EXPECT_EQ(MessageFor("<link name=\"a\"/>\n<link name=\"a\"/>"),
+            "URDF, line 3: <link> 'a' exists more than once");
+  EXPECT_EQ(MessageFor(kLinks + joint("j", "a", "b")),
+            "URDF, line 4: <link> 'c' is not connected to the root link 'a'");
+  EXPECT_EQ(MessageFor(kLinks + joint("j", "a", "b") + joint("j", "b", "c")),
+            "URDF, line 6: <joint> 'j' exists more than once");
+  EXPECT_EQ(MessageFor(kLinks + joint("i", "a", "b") + joint("j", "c", "b")),
+            "URDF, line 6: <joint> 'j' is the second joint that moves the link 'b'");
+  EXPECT_EQ(MessageFor(kLinks + joint("j", "a", "x")),
+            "URDF, line 5: <child> refers to the unknown link 'x'");
+  EXPECT_EQ(MessageFor(kLinks + joint("i", "a", "b") + joint("j", "b", "c") + joint("k", "c", "a")),
+            "URDF, line 1: <robot> 'r' has no root link");
+  EXPECT_EQ(MessageFor(kLinks + joint("i", "b", "c") + joint("j", "c", "b")),
+            "URDF, line 1: <robot> 'r' is not valid: link 'c' is not connected to the world, "
+            "because some links form a loop");
+}
+
+/// A robot whose joints `right` and `tip` follow `left`, which comes later in the file. The joint
+/// `screw` is fixed, although it is said to follow another one.
+constexpr const char* kGripper = R"(<robot name="gripper">
+  <link name="palm"/> <link name="a"/> <link name="b"/> <link name="c"/> <link name="d"/>
+  <joint name="right" type="prismatic"> <parent link="palm"/> <child link="a"/>
+    <limit lower="-1" upper="1" velocity="0"/> <mimic joint="left" multiplier="-1" offset="0.1"/>
+  </joint>
+  <joint name="tip" type="revolute"> <parent link="a"/> <child link="b"/> <mimic joint="right"/>
+  </joint>
+  <joint name="left" type="prismatic"> <parent link="palm"/> <child link="c"/>
+    <limit lower="0" upper="0.5" velocity="2"/> </joint>
+  <joint name="screw" type="fixed"> <parent link="c"/> <child link="d"/> <mimic joint="left"/>
+  </joint>
+</robot>)";
+
+TEST(UrdfTest, JointsCanFollowOthers) {
+  const RobotModel model = ParseUrdf(kGripper);
+  EXPECT_EQ(model.nv(), 1);
+  EXPECT_EQ(model.BodyOfDof(0), model.FindBody("c").id);
+  EXPECT_EQ(model.limits().lower[0], 0.0);  // only the limits of this joint count
+  EXPECT_EQ(model.limits().upper[0], 0.5);
+  EXPECT_EQ(model.limits().velocity[0], 2.0);
+  Kinematics<0> kinematics(model);
+  kinematics.Update(VectorXd::Constant(1, 0.3));
+  const auto pose_of = [&](const std::string& link) {
+    return kinematics.PoseOf(model.FindFrame(link));
+  };
+  EXPECT_TRUE(IsNear(pose_of("c").translation(), Vector3d(0.3, 0.0, 0.0), 1e-15));
+  EXPECT_TRUE(IsNear(pose_of("a").translation(), Vector3d(-0.2, 0.0, 0.0), 1e-15));
+  EXPECT_TRUE(
+      IsNear(pose_of("b").linear(), AngleAxisd(-0.2, Vector3d::UnitX()).toRotationMatrix(), 1e-15));
+}
+
+TEST(UrdfTest, RelationsBetweenJointsCanBeIgnored) {
+  const RobotModel model = ParseUrdf(kGripper, {.ignore_mimic = true});
+  EXPECT_EQ(model.nv(), 3);
+  EXPECT_EQ(model.limits().lower[model.FindJoint("right").v_index], -1.0);
+  const std::string unknown = R"(<mimic joint="k"/>)";
+  EXPECT_EQ(MessageForJoint("revolute", unknown, {.ignore_mimic = true}), "none");
+  EXPECT_EQ(MessageForJoint("revolute", unknown),
+            "URDF, line 4: <mimic> refers to the unknown joint 'k'; correct it, or see "
+            "UrdfOptions::ignore_mimic");
+  EXPECT_EQ(MessageForJoint("revolute", "<mimic/>"),
+            "URDF, line 4: <mimic> needs the attribute 'joint'");
+  EXPECT_EQ(MessageForJoint("floating", R"(<mimic joint="j"/>)"),
+            "URDF, line 1: <robot> 'r' is not valid: link 'b': only a joint with one degree of "
+            "freedom can follow another one");
+}
+
+TEST(UrdfTest, CanInsistOnPhysicalInertias) {
+  constexpr const char* kLink = R"(<link name="a"> <inertial>
+      <mass value="1"/> <inertia ixx="1" iyy="1" izz="3"/> </inertial> </link>)";
+  EXPECT_EQ(MessageFor(kLink, {.root_joint = Joint::Free()}), "none");
+  EXPECT_EQ(MessageFor(kLink, {.root_joint = Joint::Free(), .require_physical_inertias = true}),
+            "URDF, line 2: <link> 'a' has an inertia that no rigid body can have");
+  EXPECT_EQ(MessageFor(kLink, {.require_physical_inertias = true}), "none");  // it cannot move
+  EXPECT_EQ(MessageFor(R"(<link name="a"/>)",
+                       {.root_joint = Joint::Free(), .require_physical_inertias = true}),
+            "none");  // it has no mass
+}
+
+TEST(UrdfTest, OtherTextsAreRejected) {
+  for (const char* text : {"", "robot", "<robot>", "<sdf/>", "<?xml version=\"1.0\"?>"}) {
+    EXPECT_THROW((void)ParseUrdf(text), ModelError) << text;
+  }
+}
+
+// --- Files --------------------------------------------------------------------------------------
+
+/// Tests with a file that has a random name and exists as long as the test runs.
+class UrdfFileTest : public testing::Test {
+ protected:
+  void Write(const std::string& content) const { std::ofstream(path_) << content; }
+  void TearDown() override { std::filesystem::remove(path_); }
+
+  const std::filesystem::path path_ = std::filesystem::path(testing::TempDir()) /
+                                      (std::to_string(std::random_device()()) + ".urdf");
+};
+
+TEST_F(UrdfFileTest, DescribesARobot) {
+  Write(kEverything);
+  EXPECT_EQ(LoadUrdf(path_).name(), "everything");
+}
+
+TEST_F(UrdfFileTest, IsNamedInMessages) {
+  Write("<robot>\n<link/> </robot>");
+  EXPECT_EQ(MessageOf([&] { (void)LoadUrdf(path_); }),
+            path_.string() + ", line 2: <link> needs the attribute 'name'");
+  EXPECT_EQ(MessageOf([] { (void)LoadUrdf("/no/such/file"); }),
+            "the file '/no/such/file' cannot be read");
+  EXPECT_EQ(MessageOf([] { (void)LoadUrdf("/"); }), "the file '/' cannot be read");
+}
+
+}  // namespace
+}  // namespace axode
