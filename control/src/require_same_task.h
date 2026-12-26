@@ -33,8 +33,10 @@ inline void RequireSameTask(const Eigen::MatrixXd& jacobian_inverse,
     const double difference = jacobian.col(i).dot(effect);
     squared_difference += difference * difference;
   }
-  Require(squared_difference <= 1e-4 * torques.squaredNorm(),
-          "the TaskDynamics belong to another Jacobian than the one of the TrackingTask");
+  Require(
+      squared_difference <= 1e-4 * torques.squaredNorm(),
+      "the TaskDynamics belong to another Jacobian than the one of the TrackingTask, or the mass "
+      "matrix is almost singular");
 }
 
 }  // namespace axode::internal
