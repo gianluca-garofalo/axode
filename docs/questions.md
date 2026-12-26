@@ -437,6 +437,25 @@ const VectorXd wish = 0.2 * (posture - q);
 step += wish - j.transpose() * a.llt().solve(j * wish);
 ```
 
+### How do I point a camera at something?
+
+The direction from the camera to the point changes when the camera moves. The Jacobian has to know this, or
+the search ends next to the point:
+
+```cpp
+// The line from the camera to the point, as the z axis of a frame that the camera sees turning
+const Vector3d line = point - camera.pose.translation();
+const Matrix3d to_camera = camera.pose.linear().transpose();
+sight.pose.linear() =
+    Eigen::Quaterniond::FromTwoVectors(Vector3d::UnitZ(), to_camera * line).toRotationMatrix();
+sight.jacobian.bottomRows<3>() =
+    -to_camera * (camera.jacobian.bottomRows<3>() +
+                  axode::Skew(line) * camera.jacobian.topRows<3>() / line.squaredNorm());
+TrackDirection(sight, Vector3d::UnitZ(), overdot::Constant(Vector3d(0.0, 0.0, 1.0)), task);
+```
+
+Here, `camera` is a `FrameMotion<0>` whose z axis points forward, and `sight` a `MovingFrame<0>`.
+
 ### How do I consider limits, obstacles or several goals at once?
 
 With a solver for quadratic programs, which finds the best velocities or accelerations in every cycle.

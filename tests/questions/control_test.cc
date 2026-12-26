@@ -7,6 +7,7 @@
 #include <axode/control/tracking_control.h>
 #include <axode/control/tracking_task.h>
 #include <axode/mechanics/equation_of_motion.h>
+#include <axode/mechanics/moving_frame.h>
 #include <axode/mechanics/status.h>
 #include <axode/mechanics/task_dynamics.h>
 #include <axode/robot/dynamic_matrices.h>
@@ -18,6 +19,7 @@
 #include <axode/robot/robot_builder.h>
 #include <axode/robot/robot_model.h>
 #include <axode/spatial/pose.h>
+#include <axode/spatial/rotation.h>
 #include <axode/spatial/types.h>
 #include <axode/urdf/urdf.h>
 #include <overdot/matrix.h>
@@ -35,6 +37,7 @@
 
 namespace {
 
+using Eigen::Matrix3d;
 using Eigen::MatrixXd;
 using Eigen::Vector3d;
 using Eigen::VectorXd;
@@ -90,9 +93,10 @@ TEST(InverseKinematicsTest, Pose) {
     }
     // end
     ASSERT_TRUE(q.has_value()) << i;
-    EXPECT_TRUE(IsNear(PoseOfHand(model, *q).matrix(), goal.matrix(), 1e-8)) << i;
-    EXPECT_TRUE((q->array() <= model.limits().upper.array()).all()) << i;
-    EXPECT_TRUE((q->array() >= model.limits().lower.array()).all()) << i;
+    const VectorXd found = q.value_or(start);
+    EXPECT_TRUE(IsNear(PoseOfHand(model, found).matrix(), goal.matrix(), 1e-8)) << i;
+    EXPECT_TRUE((found.array() <= model.limits().upper.array()).all()) << i;
+    EXPECT_TRUE((found.array() >= model.limits().lower.array()).all()) << i;
   }
   EXPECT_GE(num_found_at_once, 85);
   axode::Pose<double> too_far = axode::Pose<double>::Identity();
@@ -134,6 +138,53 @@ TEST(InverseKinematicsTest, PointAndDirection) {
   // No motion that the task permits brings the arm closer to the posture
   const MatrixXd free = Eigen::FullPivLU<MatrixXd>(task.jacobian()).kernel();
   EXPECT_LT((free.transpose() * (posture - q)).norm(), 1e-6);
+}
+
+TEST(InverseKinematicsTest, CameraLooksAtAPoint) {
+  const auto [model, start, v, a] = Arm();
+  axode::Kinematics<0> kinematics(model);
+  axode::FrameMotion<0> camera(model, "hand");
+  axode::MovingFrame<0> sight(model.nv());
+  axode::TrackingTask<0> task(2, model.nv());
+  const Vector3d point(0.6, 0.3, 0.4);
+  double angle = 0.0;  // between the axis of the camera and the point
+  const auto update = [&](const VectorXd& q) {
+    kinematics.Update(q);
+    camera.Update(kinematics);
+    task.Clear();
+    // begin camera
+    // The line from the camera to the point, as the z axis of a frame that the camera sees turning
+    const Vector3d line = point - camera.pose.translation();
+    const Matrix3d to_camera = camera.pose.linear().transpose();
+    sight.pose.linear() =
+        Eigen::Quaterniond::FromTwoVectors(Vector3d::UnitZ(), to_camera * line).toRotationMatrix();
+    sight.jacobian.bottomRows<3>() =
+        -to_camera * (camera.jacobian.bottomRows<3>() +
+                      axode::Skew(line) * camera.jacobian.topRows<3>() / line.squaredNorm());
+    TrackDirection(sight, Vector3d::UnitZ(), overdot::Constant(Vector3d(0.0, 0.0, 1.0)), task);
+    // end
+    const Vector3d axis = camera.pose.linear().col(2);
+    angle = std::atan2(axis.cross(line).norm(), axis.dot(line));
+  };
+  const MatrixXd rate_of_energy = questions::RateAtZero([&](double t) {
+    update(start + t * v);
+    return MatrixXd::Constant(1, 1, 4.0 * (1.0 - std::cos(angle / 2.0))).eval();
+  });
+  update(start);
+  EXPECT_NEAR(task.error().dot(task.jacobian() * v), rate_of_energy.value(), 1e-9);
+
+  std::mt19937 generator(3);
+  for (int i = 0; i < 20; ++i) {
+    VectorXd q = model.RandomConfiguration(generator);
+    for (int step = 0; step < 100; ++step) {
+      update(q);
+      const MatrixXd j = task.jacobian();
+      const Eigen::Matrix2d damped = j * j.transpose() + 1e-6 * Eigen::Matrix2d::Identity();
+      const VectorXd change = -j.transpose() * damped.llt().solve(task.error());
+      q += change * std::min(1.0, 0.5 / (1e-9 + change.cwiseAbs().maxCoeff()));
+    }
+    EXPECT_LT(angle, 1e-8) << i;  // the point is not behind the camera, where the angle would be π
+  }
 }
 
 TEST(InverseKinematicsTest, JointVelocities) {
