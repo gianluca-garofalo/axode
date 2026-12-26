@@ -72,10 +72,11 @@ void AddBodyDistance(nb::module_& m) {
 ``v`` of the system: ``dd = jacobian @ v + obstacle_rate``.
 
 ``compute_distance`` provides it for capsules. For other shapes, create it with the results of
-another package. If ``n`` is the unit vector from the closest point of the second body to the closest
-point ``p`` of the first one, whose frame has the origin ``x`` and the Jacobian ``J``, this body
-contributes ``np.concatenate([n, np.cross(p - x, n)]) @ J`` to the Jacobian. The second body
-contributes with the opposite sign.)")
+another package. If ``p`` and ``q`` are the closest points of the first and the second body, the unit
+vector ``n = (p - q) / d`` has the right sign, also if the bodies overlap. The first body, whose
+frame has the origin ``x`` and the Jacobian ``J``, contributes
+``np.concatenate([n, np.cross(p - x, n)]) @ J`` to the Jacobian. The second one contributes with the
+opposite sign, and with ``q`` instead of ``p``.)")
       .def(
           "__init__",
           [](AnyBodyDistance* self, const AnyArray& distance, const AnyArray& jacobian,
@@ -171,7 +172,12 @@ need the same frame of reference::
 The result knows as many time derivatives as both frames. The closest points slide along the bodies,
 and the derivatives take this into account. They jump when a closest point reaches the end of an
 axis, and they are large while two axes are almost parallel, because the closest points then move
-fast.)");
+fast.
+
+If two long capsules can become parallel, avoid their collision with more than one constraint.
+Otherwise, only the end that is closest at the moment is held, and the other one sinks. In the next
+cycle, they change their roles, so that both ends pass the margin step by step. Add one constraint
+for each end of both capsules, where an end is a ball: ``axode.Capsule(rod.b, rod.b, rod.radius)``.)");
   m.def(
       "compute_distance",
       [](const AnyMovingFrame& any_frame, const Capsule& capsule, const AnyArray& obstacle_pose,
@@ -212,7 +218,16 @@ fast.)");
     ``jacobian @ v + obstacle_rate >= -rate * (distance - margin)``
 
 The distance approaches the margin at most exponentially with this rate. In a control loop, this needs
-a time step of at most ``1 / rate``. A distance that is smaller than the margin grows back to it.)");
+a time step of at most ``1 / rate``. A distance that is smaller than the margin grows back to it.
+
+If an obstacle comes so fast that the limits of the joints leave no such velocity, a solver fails. To
+violate the margin as little as possible instead, add the row with one more variable that is
+expensive::
+
+    axode.avoid_collision(distance, 0.02, 10.0, alone)  # the variables are v
+    matrix = np.hstack([alone.matrix, [[1.0]]])  # the variables are [v, s]
+    axode.add_lower_bound(matrix, alone.lower, constraints)
+    cost.add_deviation([0.0], 1e4, nv))");
 }
 
 }  // namespace

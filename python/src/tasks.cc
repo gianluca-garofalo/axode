@@ -127,10 +127,10 @@ void AddTrackingFunctions(nb::module_& m) {
       "This is also the way to track only a part of something, for example the horizontal position "
       "of a foot::\n\n"
       "    axode.track_coordinates(foot.pose[:2, 3], foot.jacobian[:2], goal, task)\n\n"
+      "The coordinates should have the same unit. Add others with another call.\n\n"
       "Do not select a part of an orientation. It would no longer be the gradient of an energy, "
-      "and "
-      "the frame can move away from its goal if the error is large. Use ``track_direction`` if the "
-      "rotation about one axis does not matter.");
+      "and the frame can move away from its goal if the error is large. Use ``track_direction`` if "
+      "the rotation about one axis does not matter.");
   m.def(
       "track_point",
       [](const AnyMovingFrame& any_frame, const AnyArray& desired_position,

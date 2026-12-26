@@ -55,7 +55,10 @@ This takes much less time than to compute the matrices, and it does not need the
 
 The time derivatives of the torques are needed, for example, for robots with elastic joints. They
 depend on more derivatives of the motion, which are given by a configuration or a velocity that
-knows them: ``update(path(overdot.time(t, order=order + 2)))``.)")
+knows them: ``update(path(overdot.time(t, order=order + 2)))``.
+
+For the wrench that a force-torque sensor measures, describe the sensor as a ``Joint.free()`` that
+does not move: its torques are the force and the moment on everything behind it, along its axes.)")
       .def(
           "__init__",
           [](AnyInverseDynamics* self, const RobotModel& model, int order) {
@@ -72,7 +75,8 @@ knows them: ``update(path(overdot.time(t, order=order + 2)))``.)")
           "q"_a, "v"_a = nb::none(), "a"_a = nb::none(),
           R"(Computes the torques. There are three ways to describe the motion:
 
-- ``update(q, v, a)`` with plain arrays, only for the order 0.
+- ``update(q, v, a)`` with plain arrays, only for the order 0. Zeros for ``v`` and ``a`` give the
+  torques that compensate gravity.
 - ``update(q, v)`` with a plain configuration, and a velocity that knows at least ``order + 1`` time
   derivatives.
 - ``update(q)`` with a configuration that knows at least ``order + 2`` time derivatives.
@@ -178,7 +182,11 @@ coordinates::
     linearization.update(kinematics)
     stiffness = linearization.stiffness_matrix
 
-``StateSpace`` turns the matrices into those of a linear system.)")
+``StateSpace`` turns the matrices into those of a linear system.
+
+``tau`` is the sum of all forces. If a part ``J.T @ w`` of it comes from a wrench of the environment
+that does not change along the axes of the world, this part changes by the sum of
+``partials[k].T @ w * δq[k]``, and the motors have to provide the rest; see ``JacobianPartials``.)")
       .def(nb::init<RobotModel>(), "model"_a, "At rest in the neutral configuration.")
       .def(
           "update",
@@ -246,6 +254,11 @@ the inertias in the model::
     regressor.update_torque(kinematics, reference_velocity, reference_acceleration)
     torques = regressor.torque @ parameters
 
+Torques do not depend on all of the parameters, for example not on a mass on the axis of the first
+joint. So let an identification by least squares find the smallest change of values from a drawing,
+``p = p0 + np.linalg.pinv(Y) @ (tau - Y @ p0)``. Without them, masses often become negative, and
+``with_inertial_parameters`` rejects those.
+
 Each of the matrices has its own method for the update, which does not change the others. All of them
 need kinematics with at least one time derivative.)")
       .def(nb::init<RobotModel>(), "model"_a, "All matrices are zero until their first update.")
@@ -294,7 +307,8 @@ need kinematics with at least one time derivative.)")
           "Christoffel symbols.")
       .def_prop_ro(
           "momentum", [](const Regressor& self) { return ReadOnly(self.momentum()); },
-          "``momentum @ p = M(q) v``, the generalized momentum.")
+          "``momentum @ p = M(q) v``, the generalized momentum. So ``0.5 * v @ momentum @ p`` is "
+          "the kinetic energy.")
       .def_prop_ro(
           "gravity", [](const Regressor& self) { return ReadOnly(self.gravity()); },
           "``gravity @ p = g(q)``")

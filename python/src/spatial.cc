@@ -74,7 +74,10 @@ void AddRotations(nb::module_& m) {
         }),
         "q"_a, "angular_velocity"_a,
         "Rate of change of a unit quaternion with the given angular velocity, which is given along "
-        "the axes of the frame of reference.");
+        "the axes of the frame of reference.\n"
+        "\n"
+        "To integrate an angular velocity in small steps, use ``exp(dt * omega) @ rotation``. A "
+        "quaternion to which ``dt`` times this rate is added again and again becomes longer.");
   m.def(
       "euler_rate_matrix",
       [](const AnyArray& angles, int a0, int a1, int a2) -> AnyResult {
@@ -158,7 +161,11 @@ void AddPoses(nb::module_& m) {
       "\n"
       "A rotation vector with three entries points along the axis, and its length is the angle: "
       "``exp(angle * axis)``. A twist ``[v, omega]`` leads to the pose that is reached from the "
-      "identity by moving with this constant twist for one unit of time.");
+      "identity by moving with this constant twist for one unit of time.\n"
+      "\n"
+      "A frame that turns with the constant angular velocity ``omega`` has the orientation "
+      "``exp(dt * omega) @ rotation`` after the time ``dt``. One that moves with the constant "
+      "twist ``V`` along its own axes has the pose ``pose @ exp(dt * V)``.");
   m.def(
       "log",
       [](const AnyArray& x) -> AnyResult {
@@ -167,7 +174,13 @@ void AddPoses(nb::module_& m) {
       },
       "x"_a,
       "The inverse of ``exp``: the rotation vector of a rotation matrix, or the twist of a pose, "
-      "with an angle between zero and half a turn.");
+      "with an angle between zero and half a turn.\n"
+      "\n"
+      "The constant angular velocity that leads from the orientation ``R1`` to ``R2`` within the "
+      "time ``dt`` is ``log(R2 @ R1.T) / dt``. The constant twist along the axes of the moving "
+      "frame that leads from the pose ``H1`` to ``H2`` is ``log(inverse(H1) @ H2) / dt``. The rate "
+      "of change of a rotation vector is not the angular velocity, unless the axis stays the "
+      "same.");
   m.def(
       "interpolate",
       [](const Isometry3d& start, const Isometry3d& end, const AnyArray& progress) -> AnyResult {
@@ -180,7 +193,11 @@ void AddPoses(nb::module_& m) {
       "\n"
       "With a progress that has time derivatives, the result can be the reference of a controller. "
       "With a constant one, this is a low-pass filter for poses that are measured one after the "
-      "other: ``estimate = axode.interpolate(estimate, measurement, 0.1)``.");
+      "other: ``estimate = axode.interpolate(estimate, measurement, 0.1)``.\n"
+      "\n"
+      "The frame turns the shorter way. Close to half a turn, tiny changes of the poses can "
+      "reverse its direction. The origin moves along a helix. For a straight line, replace the "
+      "position of the result by ``p0 + (p1 - p0) * progress``.");
   m.def(
       "mean_pose",
       [](const std::vector<Isometry3d>& poses, const std::optional<Eigen::VectorXd>& weights) {
@@ -196,7 +213,9 @@ void AddPoses(nb::module_& m) {
           return MapPoint(pose, point);
         }),
         "pose"_a, "point"_a,
-        "The coordinates of a point in the frame a from those in b, for the pose ``H_ab``.");
+        "The coordinates of a point in the frame a from those in b, for the pose ``H_ab``.\n"
+        "\n"
+        "For a direction or a velocity, which has no place, use ``pose[:3, :3] @ v`` instead.");
   m.def("map_twist", ForPython<Isometry3d, Twist>([](const auto& pose, const auto& twist) {
           return MapTwist(pose, twist);
         }),
@@ -210,7 +229,10 @@ void AddPoses(nb::module_& m) {
         "does not change the power.");
   m.def("adjoint", ForPython<Isometry3d>([](const auto& pose) { return Adjoint(pose); }), "pose"_a,
         "The matrix of ``map_twist``: ``adjoint(H) @ V == map_twist(H, V)``. The one of "
-        "``map_wrench`` is ``adjoint(inverse(H)).T``.");
+        "``map_wrench`` is ``adjoint(inverse(H)).T``.\n"
+        "\n"
+        "If the twist is uncertain, its covariance ``C`` in b becomes ``A @ C @ A.T`` in a, for "
+        "``A = adjoint(H)``.");
   m.def("rotation_error",
         ForPython<Matrix3d>([](const auto& rotation) { return RotationError(rotation); }),
         "rotation"_a,

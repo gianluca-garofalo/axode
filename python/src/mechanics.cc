@@ -221,7 +221,10 @@ void AddMovingPoses(nb::module_& m) {
       [=](const AnyArray& pose) {
         return evaluate(pose, [](const auto& x) { return BodyTwist(x); });
       },
-      "pose"_a, "The same as ``velocity``, but along the axes of the moving frame.");
+      "pose"_a,
+      "The same as ``velocity``, but along the axes of the moving frame.\n\n"
+      "The derivative of its first part is not the acceleration of the origin along these axes, "
+      "because the axes turn.");
   m.def(
       "pose_from_velocity",
       [](const Isometry3d& value, const AnyArray& velocity) -> AnyResult {
@@ -329,8 +332,8 @@ Args:
     min_distance_to_singularity: Updates fail if ``distance_to_singularity`` is smaller. By default,
         they only fail if rounding errors would spoil the results. A real robot reaches the limits
         of its torques long before that, so choose a larger distance for it, and try it in a
-        simulation. 0.02 is a good start: an arm is then bent by one to four degrees, and it takes
-        about ten times the usual torques or more to accelerate its hand.
+        simulation. 0.02 is a good start: the elbow of an arm is then bent by about five degrees,
+        and it takes about five times the usual torques to accelerate the hand.
     order: Number of time derivatives of all results. The Jacobian has to know one more.)")
       .def_prop_ro("order", &AnyTaskDynamics::order, "Number of known time derivatives.")
       .def_prop_ro("rows",
@@ -380,8 +383,9 @@ instead of the hand::
           },
           "equation"_a, "jacobian"_a = nb::none(),
           R"(The same for a task that is given by its Jacobian. If there are six rows, they are those of a
-frame, ``[velocity of a point; angular velocity]``. All rows of other matrices should have similar
-units, such as meters and radians.
+frame, ``[velocity of a point; angular velocity]``. All rows of other matrices should have the same
+unit. Otherwise, for example for the position and the angle of a small robot that moves in a plane,
+use a ``TrackingTask``.
 
 Without a Jacobian, the task consists of the velocity ``v`` itself. With it, the control laws for
 tasks become control laws for joints.)")
@@ -390,18 +394,18 @@ tasks become control laws for joints.)")
           [](const AnyTaskDynamics& self) {
             return self.Visit([](const auto& x, auto) { return x.distance_to_singularity(); });
           },
-          "How far the system is from a singular configuration of the task, from zero to one. It "
-          "is "
-          "up to date even if the update has failed.\n\n"
-          "This is the smallest singular value of the Jacobian after dividing each group of rows "
-          "by "
-          "the root mean square of their lengths. The slowest motion of the task that the joints "
-          "can produce is this much slower than usual, and the torques for an acceleration grow "
-          "with the inverse. The number does not depend on the axes and on the units of the "
-          "task.\n\n"
-          "It cannot tell if all rows of a group become short together, because nothing is left to "
-          "compare them with. This matters for tasks that consist of a single row, such as the "
-          "height of a hand. Then compare ``inertia`` with a limit as well.")
+          R"(How far the system is from a singular configuration of the task, from zero to one. It is up to
+date even if the update has failed.
+
+This is the smallest singular value of the Jacobian after dividing each group of rows by the root
+mean square of their lengths. So it is small if the joints can hardly move the task in some
+direction. They need high velocities for it, and the torques for an acceleration grow with the
+inverse. The number does not depend on the axes and on the units of the task.
+
+It is not a limit of the torques. They are also large if heavy joints have to replace light ones,
+such as those of a wrist. And if all rows of a group become short together, there is nothing to
+compare them with, which matters for a task that consists of a single row, such as the height of a
+hand. In these cases, compare ``inertia`` with a limit as well.)")
       .def_prop_ro("inertia",
                    [](const AnyTaskDynamics& self) {
                      return self.Visit([](const auto& x, auto) { return ReadOnly(x.inertia()); });
@@ -435,7 +439,9 @@ void AddVelocityChange(nb::module_& m) {
       "The equation of motion in terms of another velocity ``w``, where ``v = T w``.\n\n"
       "``T`` may change over time. If it has fewer columns than rows, the result describes a "
       "system whose velocity is restricted to ``T w`` by constraints, without the forces of these "
-      "constraints. The generalized forces become ``T.T @ tau``.")
+      "constraints. The generalized forces become ``T.T @ tau``.\n\n"
+      "For example, each motor of a differential gear moves two joints. If ``w`` are the "
+      "velocities of the motors, the result shows how their torques move the robot.")
       .def(
           "__init__",
           [](AnyVelocityChange* self, std::uint32_t new_nv, std::uint32_t nv, int order) {
@@ -552,7 +558,23 @@ other, they are satisfied as well as possible::
 
 The constraints work in both directions, so the ground can also pull at a foot. The sign of its force
 tells whether the foot would lift off. In an optimization, ``limit_contact_force`` allows only forces
-that the ground can provide.)")
+that the ground can provide.
+
+If a foot lifts off, set its rows to zero: they have no effect then.
+
+If a foot touches down, the velocity jumps. For this change instead of the acceleration, and the
+impulse instead of the force, give an equation with the mass matrix alone, no velocity, no torques
+and the rate ``-J @ v``.
+
+A wheel or a round foot touches the ground at a point that moves over its surface, so a frame that is
+fixed to the wheel gives a wrong rate. Use a frame at its center, and the vector ``d`` from the point
+of contact to the center::
+
+    d = overdot.constant([0, 0, radius])
+    jacobian = center.jacobian[:3] + axode.skew(d) @ center.jacobian[3:]
+
+For a closed chain, ``J`` is the Jacobian of a ``FrameMotion`` whose frame and reference are the two
+ends that are connected, without the rows of the motions that the connection allows.)")
       .def(
           "__init__",
           [](ConstrainedMotion* self, std::uint32_t rows, std::uint32_t nv,

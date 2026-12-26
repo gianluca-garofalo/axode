@@ -48,7 +48,9 @@ void AddTrackingControl(nb::module_& m) {
                         R"(Passivity-based tracking, known as PD+ (B. Paden and R. Panja, 1988).
 
 The task behaves like a mass that is attached to its reference by a spring and a damper. The inertia
-of the system is left as it is. This makes the law robust, and safe in contact with the environment::
+of the system is left as it is. This makes the law robust, and safe in contact with the environment,
+as long as the stiffness is constant: a spring that becomes stiffer while it is stretched gains
+energy::
 
     control = axode.PdPlus(6, nv)
     # In every cycle
@@ -226,7 +228,8 @@ both cases:
     ``deviation_rate = (growth - shrinkage * w) * s + excitation``
 
 The deviation is a state of the controller. It follows the size of the error, so that large
-disturbances are answered with a limited reaction at first.
+disturbances are answered with a limited reaction at first. The steps of the integration below keep
+it positive if they are shorter than ``1 / (shrinkage - growth)``.
 
 Two of them give a cascade in which ``x`` follows ``x_d``. The derivatives of the outer feedback,
 which contain those of the deviation, are the feedforward for the inner one::

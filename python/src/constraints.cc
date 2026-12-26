@@ -147,7 +147,9 @@ void AddGeneralConstraints(nb::module_& m) {
       },
       "lower"_a, "upper"_a, "first_variable"_a, "constraints"_a,
       "Adds bounds for the variables themselves, ``lower <= x <= upper``. There is no row for a "
-      "variable that has neither of them.");
+      "variable that has neither of them.\n\n"
+      "Some robots stop if the torques jump. Bounds around those of the last cycle, ``torques - "
+      "step`` and ``torques + step``, limit how fast they change.");
 }
 
 void AddCheck(nb::module_& m) {
@@ -159,7 +161,7 @@ void AddCheck(nb::module_& m) {
       },
       "constraints"_a, "x"_a,
       "How much the variables ``x`` violate a constraint, at most. It is zero if they satisfy all "
-      "of them, and infinite if they contain NaN.\n\n"
+      "of them, and infinite if a variable is not finite or a bound is NaN.\n\n"
       "This is a good last check of what a solver returns before it moves a robot. Solvers have a "
       "tolerance, and some return their last guess if there is no solution or not enough time.");
 }
@@ -173,7 +175,10 @@ void AddMotionConstraints(nb::module_& m) {
         });
       },
       "jacobian"_a, "constraints"_a,
-      "Adds ``jacobian @ v == 0``, for example for a foot that stands on the ground.");
+      "Adds ``jacobian @ v == 0``, for example for a foot that stands on the ground.\n\n"
+      "This does not correct positions. If a robot is moved by integrating the velocities, the "
+      "foot drifts a little in every time step. To keep it in place, use ``follow_reference`` with "
+      "a task that tracks the pose that it had in the beginning.");
   m.def(
       "follow_reference",
       [](const AnyTrackingTask& any_task, const NumberOrArray& gain,
@@ -206,8 +211,10 @@ void AddMotionConstraints(nb::module_& m) {
 
 A joint approaches a limit at most exponentially with this rate and never passes it. In a control
 loop, this needs a time step of at most ``1 / rate``. A joint that is out of its range moves back, but
-not faster than permitted. So there always is a velocity that satisfies these constraints. Together
-with a robot::
+not faster than permitted. So there always is a velocity that satisfies these constraints.
+
+The joint may have to brake with ``rate * velocity_limits``. If the motors are not able to do that,
+choose a smaller rate. Together with a robot::
 
     limits = model.limits
     positions = axode.dof_positions(kinematics)
@@ -362,7 +369,10 @@ Args:
         is the normal, along which the ground pushes, and with four sides, the edges of the pyramid
         are in the planes of the first two. By default, they are the axes of the frame of reference.
     sides: Of the pyramid. The more it has, the closer it is to the cone.
-    max_force: Largest force along the normal.)");
+    max_force: Largest force along the normal. If it is zero, there is no force at all, for example
+        while a foot is in the air, and the number of constraints stays the same. Let it grow from
+        zero after the foot has touched the ground, so that the forces on the other feet do not
+        jump.)");
   m.def(
       "resultant_wrench_matrix",
       [](const Points& points, const Vector3d& center) {
@@ -381,7 +391,10 @@ Args:
       "wrench"_a, "point"_a = nb::make_tuple(0.0, 0.0, 0.0),
       "normal"_a = nb::make_tuple(0.0, 0.0, 1.0),
       R"(The point of a plane about which contact forces have no tipping moment, or ``None`` if there
-is no force normal to the plane, for example because the robot jumps.
+is no force normal to the plane.
+
+If the robot jumps, measured or calculated forces are small, but not exactly zero, and the point can
+be anywhere. So compare the normal force with a part of the weight first.
 
 A flat foot can only provide a wrench whose zero moment point is inside of its support area. If all
 forces act in the plane, this is their center of pressure.
@@ -447,8 +460,15 @@ hand follows its reference as well as the constraints allow it, and the forces a
                 weights, [&](const auto& w) { self.AddDeviation(values, w, first_variable); });
           },
           "values"_a, "weights"_a, "first_variable"_a = 0,
-          "Adds ``0.5 * sum(weights * (x - values)**2)``, the deviation of some variables from the "
-          "given values. These variables begin with the given one.")
+          R"(Adds ``0.5 * sum(weights * (x - values)**2)``, the deviation of some variables from the
+given values. These variables begin with the given one.
+
+If the variables are the velocities of an arm whose goal is out of reach, the arm trembles in its
+stretched configuration. It comes to rest with a weight that grows with the square of the error, and
+still reaches the goals that are within reach::
+
+    cost.add_least_squares(velocity.matrix, velocity.lower, 1.0)
+    cost.add_deviation(np.zeros(nv), 1e-8 + 0.01 * velocity.lower @ velocity.lower))")
       .def_prop_ro("num_variables", &QuadraticCost::num_variables)
       .def_prop_ro(
           "hessian", [](const QuadraticCost& self) { return ReadOnly(self.hessian()); },

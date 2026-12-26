@@ -196,7 +196,10 @@ Everything is given along the axes of the world::
     centroidal.update(kinematics)
     velocity = overdot.derivative(centroidal.center_of_mass(), 1)
 
-``DynamicMatrices`` contains such an object, so it is not necessary to compute both of them.)")
+``DynamicMatrices`` contains such an object, so it is not necessary to compute both of them.
+
+For the quantities of a part, such as an arm, use a model in which all other bodies have no mass;
+see ``with_inertial_parameters``.)")
       .def(
           "__init__",
           [](AnyCentroidalDynamics* self, const RobotModel& model, int order) {

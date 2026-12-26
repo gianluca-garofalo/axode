@@ -194,8 +194,9 @@ The function ``gravity`` gets positions of the joints and returns the gravity to
     q = transmission.joint_positions_at_rest(r, gravity)
 
 The solution is found by the iteration ``q = r - compliance @ gravity(q)``, which takes at most 100
-steps. Raises ``SingularityError`` if the springs are too soft to hold the system against small
-disturbances.)");
+steps. Raises ``SingularityError`` if the springs are not clearly stiffer than gravity. Such springs
+cannot hold joints that stand upright. Joints that hang may still have a position at rest, but this
+method does not find it.)");
 }
 
 void AddElasticEnergyControl(nb::module_& m) {

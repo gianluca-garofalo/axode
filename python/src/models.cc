@@ -114,7 +114,13 @@ of the world. A pose and a velocity ``[dp, omega]`` along the axes of the world 
     pose_of_joint = axode.inverse(base.placement) @ pose
     q[base.q_index : base.q_index + 7] = base.joint.configuration_from_pose(pose_of_joint)
     v[base.v_index : base.v_index + 3] = to_body @ linear_velocity
-    v[base.v_index + 3 : base.v_index + 6] = to_body @ angular_velocity)")
+    v[base.v_index + 3 : base.v_index + 6] = to_body @ angular_velocity
+
+The axes of the body turn, so there is another term for an acceleration ``[ddp, domega]``::
+
+    turning = np.cross(angular_velocity, linear_velocity)
+    a[base.v_index : base.v_index + 3] = to_body @ (linear_acceleration - turning)
+    a[base.v_index + 3 : base.v_index + 6] = to_body @ angular_acceleration)")
       .def_prop_ro("type", &Joint::type)
       .def_prop_ro("nq", &Joint::nq, "Number of coordinates of the configuration.")
       .def_prop_ro("nv", &Joint::nv, "Number of degrees of freedom.")
@@ -183,7 +189,9 @@ their inertias, if they are given in the same frame::
       .def_static("from_center_of_mass", &Inertia::FromCenterOfMass, "mass"_a, "center_of_mass"_a,
                   "inertia_about_center_of_mass"_a,
                   "From the rotational inertia about the center of mass, along the axes of the "
-                  "frame.")
+                  "frame.\n\n"
+                  "The entries beside its diagonal are ``-∫ x y dm`` and so on. Some CAD programs "
+                  "report them with the opposite sign.")
       .def_static("from_origin", &Inertia::FromOrigin, "mass"_a, "center_of_mass"_a,
                   "inertia_about_origin"_a,
                   "From the rotational inertia about the origin of the frame.\n\n"
@@ -647,7 +655,9 @@ void AddModelOperations(nb::module_& m) {
         return WithInertialParameters(model, parameters);
       },
       "model"_a, "parameters"_a,
-      "The same robot with other inertias, given as in ``RobotModel.inertial_parameters``.");
+      "The same robot with other inertias, given as in ``RobotModel.inertial_parameters``.\n\n"
+      "Calculations keep the model with which they were made, so the new one needs its own "
+      "``Kinematics`` and so on.");
   m.def("reroot", &Reroot, "model"_a, "new_root"_a,
         "The same robot, described by a tree that grows from another body.\n\n"
         "This reverses the joints between the old and the new root. Their coordinates keep their "
@@ -661,10 +671,17 @@ void AddModelOperations(nb::module_& m) {
       [](const RobotModel& base, const FrameArgument& mount, const RobotModel& attachment,
          const std::string& prefix) { return Attach(base, mount.In(base), attachment, prefix); },
       "base"_a, "mount"_a, "attachment"_a, "prefix"_a = "",
-      "A robot with another one attached to it, for example an arm with a gripper.\n\n"
-      "Everything that is connected to the world in ``attachment`` is connected to the frame "
-      "``mount`` of ``base`` instead. The names of the attachment are preceded by ``prefix``. "
-      "Raises ``ModelError`` if they are still the same as names of the base.");
+      R"(A robot with another one attached to it, for example an arm with a gripper.
+
+Everything that is connected to the world in ``attachment`` is connected to the frame ``mount`` of
+``base`` instead. The names of the attachment are preceded by ``prefix``. Raises ``ModelError`` if
+they are still the same as names of the base.
+
+The gravity is that of the base. So this is also the way to change the gravity of a robot, or to
+mount it somewhere else, for example on a wall::
+
+    moon = axode.RobotBuilder("moon").set_gravity([0, 0, -1.62]).build()
+    robot = axode.attach(moon, axode.Frame(axode.BodyId.WORLD, pose_of_the_robot), model))");
   m.def("to_graphviz", &ToGraphviz, "model"_a,
         "Description of the tree of bodies in the language DOT of Graphviz. The command ``dot "
         "-Tsvg robot.dot > robot.svg`` turns it into a drawing.");
