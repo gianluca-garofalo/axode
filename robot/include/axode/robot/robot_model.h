@@ -234,7 +234,9 @@ class RobotModel {  // NOLINT(cppcoreguidelines-special-member-functions): movin
   /// Number of bodies without the world.
   [[nodiscard]] int num_bodies() const { return static_cast<int>(data_->bodies.size()) - 1; }
   /// All bodies in the order of their numbers, beginning with the world.
-  [[nodiscard]] std::span<const Body> bodies() const { return data_->bodies; }
+  [[nodiscard]] std::span<const Body> bodies() const& { return data_->bodies; }
+  // A temporary model is gone before `for (const Body& body : LoadUrdf(file).bodies())` begins
+  [[nodiscard]] std::vector<Body> bodies() && { return data_->bodies; }
   /// The body with the given identifier. Throws `std::invalid_argument` if it belongs to another
   /// model.
   [[nodiscard]] const Body& body(BodyId id) const {
@@ -249,7 +251,8 @@ class RobotModel {  // NOLINT(cppcoreguidelines-special-member-functions): movin
   [[nodiscard]] const Body& FindJoint(std::string_view name) const;
 
   /// All frames that have a name, beginning with those of the bodies.
-  [[nodiscard]] std::span<const Frame> frames() const { return data_->frames; }
+  [[nodiscard]] std::span<const Frame> frames() const& { return data_->frames; }
+  [[nodiscard]] std::vector<Frame> frames() && { return data_->frames; }
   /// The frame with the given name, which can be the one of a body. Throws `std::invalid_argument`
   /// if there is none.
   [[nodiscard]] const Frame& FindFrame(std::string_view name) const;

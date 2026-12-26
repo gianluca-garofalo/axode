@@ -93,6 +93,17 @@ TEST(RobotModelTest, CanBeUsedAfterItWasMoved) {
   static_assert(std::is_nothrow_move_assignable_v<RobotModel>);
 }
 
+TEST(RobotModelTest, LoopsCanUseATemporaryModel) {
+  std::vector<std::string> names;
+  for (const Body& body : Branched().bodies()) names.push_back(body.name);
+  EXPECT_EQ(names, (std::vector<std::string>{"world", "base", "left_arm", "left_hand", "right_arm",
+                                             "right_hand", "finger"}));
+  names.clear();
+  for (const Frame& frame : Branched().frames()) names.push_back(frame.name);
+  EXPECT_EQ(names, (std::vector<std::string>{"world", "base", "left_arm", "left_hand", "right_arm",
+                                             "right_hand", "finger", "tip"}));
+}
+
 TEST(RobotModelTest, BodiesKnowWhereTheirCoordinatesAre) {
   const RobotModel model = Branched();
   EXPECT_EQ(model.num_bodies(), 6);
