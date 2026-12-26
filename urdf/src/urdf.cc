@@ -366,15 +366,16 @@ class UrdfReader {
 
   /// The root is the only link that is not moved by a joint of the file.
   void AddRoot() {
-    if (link_elements_.empty()) {
-      Fail(robot_, "has no <link>; if this is a xacro file, convert it to URDF first");
-    }
     std::string root;
     for (const XMLElement* const link : ChildrenOf(robot_, "link")) {
       const std::string name = ReadText(*link, "name");
       if (moved_links_.contains(name)) continue;
       if (!root.empty()) Fail(*link, "is not connected to the root link '" + root + "'");
       root = name;
+    }
+    if (moved_links_.empty() && (root.empty() || root == kWorldName)) {
+      Fail(robot_,
+           "has no link besides the world; if this is a xacro file, convert it to URDF first");
     }
     if (root.empty()) {
       Fail(robot_, "has no root link, because every link is the child of a joint");

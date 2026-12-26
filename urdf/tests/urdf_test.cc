@@ -411,9 +411,12 @@ TEST(UrdfTest, LinksHaveToFormATree) {
     return R"(<joint name=")" + name + R"(" type="fixed"> <parent link=")" + parent +
            R"("/> <child link=")" + child + "\"/> </joint>\n";
   };
-  EXPECT_EQ(
-      MessageFor("<xacro:macro name=\"arm\"> <link name=\"a\"/> </xacro:macro>"),
-      "URDF, line 1: <robot> 'r' has no <link>; if this is a xacro file, convert it to URDF first");
+  // Many files for the program xacro look as follows, and the arm would be missing
+  for (const std::string link : {"", "<link name=\"world\"/>"}) {
+    EXPECT_EQ(MessageFor(link + "<xacro:arm parent=\"world\"/>"),
+              "URDF, line 1: <robot> 'r' has no link besides the world; if this is a xacro file, "
+              "convert it to URDF first");
+  }
   EXPECT_EQ(MessageFor("<link name=\"a\"/>\n<link name=\"a\"/>"),
             "URDF, line 3: <link> 'a' exists more than once");
   EXPECT_EQ(MessageFor(kLinks + joint("j", "a", "b")),
