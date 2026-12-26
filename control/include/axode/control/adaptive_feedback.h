@@ -65,7 +65,7 @@ class AdaptiveFeedback {
     internal::CheckBinaryCompatibility();
   }
 
-  /// The deviation must not be negative, and it must be positive if there is no lower limit.
+  /// The deviation must not be negative.
   template <typename Derived>
   void Update(const AdaptiveFeedbackGains& gains, const Eigen::MatrixBase<Derived>& error,
               const Eigen::Ref<const Eigen::VectorXd>& deviation) {

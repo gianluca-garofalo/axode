@@ -19,6 +19,7 @@
 namespace axode {
 namespace {
 
+using Eigen::Vector2d;
 using Eigen::VectorXd;
 using overdot::Time;
 using overdot::Value;
@@ -57,6 +58,21 @@ TEST(AdaptiveFeedbackTest, TheRangeFollowsTheError) {
   EXPECT_NEAR(RateFor(5.0, 0.1), 0.3, 1e-6);   // grows
   EXPECT_NEAR(RateFor(0.0, 0.1), -0.6, 1e-6);  // shrinks
   EXPECT_GT(RateFor(1.0, 0.0), 0.0);           // starts from zero
+}
+
+TEST(AdaptiveFeedbackTest, TheRangeMayVanish) {
+  AdaptiveFeedbackGains gains = SomeGains(2);
+  gains.min_deviation = gains.excitation = 0.0;
+  // An error that is about to grow, and one that is outside of any range
+  const VectorX<2> error =
+      overdot::WithDerivatives(Vector2d(0.0, 1.0), Vector2d(1.0, 1.0), Vector2d(1.0, 1.0));
+  AdaptiveFeedback<2> feedback(2);
+  for (const double deviation : {1e-150, 1e-200, 0.0}) {
+    feedback.Update(gains, error, VectorXd::Constant(2, deviation));
+    EXPECT_EQ(Value(feedback.value()), Vector2d(0.0, 2.0 * std::tanh(1.0)));
+    EXPECT_EQ(feedback.deviation_rate(), Vector2d(-6.0 * deviation, 3.0 * deviation));
+    for (const auto& x : feedback.value()) EXPECT_TRUE(isfinite(x));
+  }
 }
 
 TEST(AdaptiveFeedbackTest, DerivativesIncludeThoseOfTheDeviation) {
@@ -134,9 +150,8 @@ TEST(AdaptiveFeedbackTest, RejectsWrongArguments) {
   EXPECT_THROW(feedback.Update(gains, error, VectorXd::Zero(3)), std::invalid_argument);
   EXPECT_THROW(feedback.Update(gains, VectorXd::Zero(3), deviation), std::invalid_argument);
   EXPECT_THROW(feedback.Update(SomeGains(3), error, deviation), std::invalid_argument);
-  gains.min_deviation = 0.0;
-  EXPECT_NO_THROW(feedback.Update(gains, error, deviation));
-  EXPECT_THROW(feedback.Update(gains, error, VectorXd::Zero(2)), std::invalid_argument);
+  gains.min_deviation = -0.1;
+  EXPECT_THROW(feedback.Update(gains, error, deviation), std::invalid_argument);
 }
 
 }  // namespace

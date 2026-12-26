@@ -6,6 +6,8 @@
 
 #include <Eigen/Core>
 
+#include <algorithm>
+
 namespace axode {
 
 using Eigen::Index;
@@ -20,11 +22,10 @@ void AdaptiveFeedback<kOrder>::Compute(const AdaptiveFeedbackGains& gains,
   internal::RequireSize(gains.growth, size(), "AdaptiveFeedbackGains: `growth`");
   internal::RequireSize(gains.shrinkage, size(), "AdaptiveFeedbackGains: `shrinkage`");
   internal::RequireSize(deviation, size(), "AdaptiveFeedback: the deviation");
-  internal::Require((deviation.array() + gains.min_deviation > 0.0).all() &&
-                        (deviation.array() >= 0.0).all() && gains.min_deviation >= 0.0,
-                    "AdaptiveFeedback: the deviation is negative, or it is zero without a lower "
-                    "limit");
-  const double min_variance = gains.min_deviation * gains.min_deviation;
+  internal::Require((deviation.array() >= 0.0).all() && gains.min_deviation >= 0.0,
+                    "AdaptiveFeedback: the deviation or its lower limit is negative or NaN");
+  // A tiny range instead of none keeps everything finite after the deviation has vanished
+  const double min_variance = std::max(gains.min_deviation * gains.min_deviation, 1e-200);
   for (Index i = 0; i < size(); ++i) {
     const Number<kOrder> e = error_[i];
     const auto weight_for = [&](const Number<kOrder>& sigma) {
