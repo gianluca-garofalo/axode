@@ -199,6 +199,9 @@ def test_configurations():
     np.testing.assert_array_equal(neutral, [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0])
     q = model.random_configuration(np.random.default_rng(3))
     np.testing.assert_array_equal(q, model.random_configuration(np.random.default_rng(3)))
+    for no_generator in [3, np.random.RandomState(3)]:
+        with pytest.raises(TypeError, match="needs a generator like"):
+            model.random_configuration(no_generator)
     v = RNG.normal(size=model.nv)
     end = model.integrate(q, v, 0.5)
     np.testing.assert_allclose(model.difference(q, end), 0.5 * v, atol=1e-13)

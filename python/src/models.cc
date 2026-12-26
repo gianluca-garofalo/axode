@@ -525,6 +525,10 @@ in which they were described. A joint that follows another one has no entry of i
       .def(
           "random_configuration",
           [](const RobotModel& self, nb::handle generator) {
+            if (!nb::hasattr(generator, "integers")) {
+              throw nb::type_error(
+                  "random_configuration needs a generator like np.random.default_rng(seed=0)");
+            }
             const auto seed = nb::cast<std::uint32_t>(
                 nb::int_(generator.attr("integers")(std::uint64_t{1} << 32U)));
             std::mt19937 engine(seed);
