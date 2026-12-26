@@ -27,7 +27,9 @@ if(CONFIG_AXODE_URDF AND NOT TARGET tinyxml2::tinyxml2)
   target_compile_options(tinyxml2 PRIVATE -w)  # its warnings do not concern anybody here
 endif()
 
-if(NOT CONFIG_FPU OR NOT CONFIG_CPU_HAS_FPU_DOUBLE_PRECISION)
+# Zephyr does not mention the unit of processors that always have one, such as a Cortex-A53
+if(NOT CONFIG_FPU OR NOT (CONFIG_CPU_HAS_FPU_DOUBLE_PRECISION OR CONFIG_ARM64 OR CONFIG_X86
+                          OR CONFIG_ARCH_POSIX))
   message(
     WARNING
       "Without a floating-point unit for double precision, the calculations of Axode take about "
