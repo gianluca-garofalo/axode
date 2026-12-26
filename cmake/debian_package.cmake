@@ -1,6 +1,8 @@
 # The Debian package libaxode-dev, which `cpack` makes in the build folder. It contains headers, CMake
 # files and static libraries: what is needed to compile a program, but not to run it.
 
+include(GNUInstallDirs)
+
 # Debian expects the license in this place; `cmake --install` leaves it out
 install(
   FILES LICENSE
