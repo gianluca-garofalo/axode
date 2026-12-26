@@ -12,6 +12,7 @@
 #include <Eigen/Geometry>
 #include <gtest/gtest.h>
 
+#include <clocale>
 #include <cmath>
 #include <cstddef>
 #include <filesystem>
@@ -241,12 +242,16 @@ TEST(UrdfTest, XmlCanBeWrittenInDifferentWays) {
   }
 }
 
+// 3.141 became 3 elsewhere: https://github.com/ros/urdfdom/issues/119
 TEST(UrdfTest, NumbersDoNotDependOnTheLanguageOfTheUser) {
   const std::locale previous =
       std::locale::global(std::locale(std::locale::classic(), new DecimalComma));
-  const RobotModel model = ParseUrdf(kEverything);
+  // The functions of C have a language of their own, which stays the same if this one is missing
+  for (const char* const name : {"de_DE.UTF-8", "de-DE", "C"}) {
+    std::setlocale(LC_NUMERIC, name);  // NOLINT(concurrency-mt-unsafe)
+    EXPECT_EQ(ParseUrdf(kEverything).limits().upper[1], 0.5) << name;
+  }
   std::locale::global(previous);
-  EXPECT_EQ(model.limits().upper[1], 0.5);
 }
 
 // --- Mistakes -----------------------------------------------------------------------------------
