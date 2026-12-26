@@ -38,6 +38,13 @@ namespace axode {
 /// v += time_step * motion.acceleration();
 /// @endcode
 ///
+/// If a foot lifts off, set its rows to zero: they have no effect then. If it touches down, the
+/// velocity jumps. For this change instead of the acceleration, and the impulse instead of the
+/// force, give an equation with the mass matrix alone, no velocity, no torques and the rate `-J v`.
+///
+/// For a closed chain, `J` is the Jacobian of a `FrameMotion` whose frame and reference are the two
+/// ends that are connected, without the rows of the motions that the connection allows.
+///
 /// The arguments may know more time derivatives than necessary. All memory is allocated by the
 /// constructor, so `Update` can be used in a real-time loop.
 class ConstrainedMotion {

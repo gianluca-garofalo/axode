@@ -142,6 +142,29 @@ TEST_F(ConstrainedMotionTest, IgnoresConstraintsThatItCannotViolate) {
   EXPECT_TRUE(IsNear(RateOf(jacobian_, motion.acceleration()), VectorXd::Zero(2), 1e-11));
 }
 
+// A robot walks: its feet lift off and touch down again
+TEST_F(ConstrainedMotionTest, ConstraintsMayComeAndGo) {
+  const MatrixX<1> both = SomeMatrix(Time<1>(kTime), 4, kSize, 5);
+  const VectorXd rate = SomeMatrix(kTime, 4, 1, 6);
+  MatrixX<1> left = both;
+  left.bottomRows(2).setZero();
+  ConstrainedMotion motion(4, kSize);
+  motion.Update(equation_, velocity_, torques_, both, rate);
+  const VectorXd acceleration = motion.acceleration();
+  const VectorXd force = motion.constraint_force();
+
+  motion.Update(equation_, velocity_, torques_, left, rate);
+  ConstrainedMotion expected(2, kSize);
+  expected.Update(equation_, velocity_, torques_, left.topRows(2), rate.head(2));
+  EXPECT_TRUE(IsNear(motion.acceleration(), expected.acceleration(), 1e-12));
+  EXPECT_TRUE(IsNear(motion.constraint_force().head(2), expected.constraint_force(), 1e-12));
+  EXPECT_EQ(motion.constraint_force().tail(2), VectorXd::Zero(2));
+
+  motion.Update(equation_, velocity_, torques_, both, rate);
+  EXPECT_EQ(motion.acceleration(), acceleration);
+  EXPECT_EQ(motion.constraint_force(), force);
+}
+
 // Comparisons with NaN are false, so a solver can take such a constraint for one without effect:
 // https://github.com/google-deepmind/mujoco/commit/8d60957
 TEST_F(ConstrainedMotionTest, PassesOnNumbersThatAreNone) {
