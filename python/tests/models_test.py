@@ -1,5 +1,7 @@
 """Tests of joints, inertias and models of robots."""
 
+import ctypes
+
 import numpy as np
 import pytest
 
@@ -263,7 +265,15 @@ def test_joints_with_a_single_coordinate():
     assert np.count_nonzero(motion) == 2
     read_only = q.copy()
     read_only.setflags(write=False)
-    for wrong in (list(q), q.astype(int), q.astype(np.float32), read_only, overdot.constant(q)):
+    memory = (ctypes.c_double * len(q))(*q)
+    for wrong in (
+        list(q),
+        q.astype(int),
+        q.astype(np.float32),
+        read_only,
+        memory,
+        overdot.constant(q),
+    ):
         with pytest.raises(TypeError, match="set_joint_position changes q"):
             model.set_joint_position("left_joint", 0.3, wrong)
     with pytest.raises(ValueError, match="'camera_joint' has 7 coordinates instead of one"):

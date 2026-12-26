@@ -9,6 +9,7 @@
 #include <axode/robot/robot_builder.h>
 #include <axode/robot/robot_model.h>
 #include <axode/spatial/types.h>
+#include <overdot/python/numpy.h>
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
@@ -385,7 +386,7 @@ nb::list ListOf(std::span<const T> items, nb::handle model) {
 void SetJointPosition(const RobotModel& model, std::string_view joint, double position,
                       nb::handle q) {
   nb::ndarray<double, nb::ndim<1>, nb::device::cpu> array;
-  if (!nb::try_cast(q, array, /*convert=*/false)) {
+  if (!overdot::python::IsNumpyArray(q) || !nb::try_cast(q, array, /*convert=*/false)) {
     throw nb::type_error(
         "set_joint_position changes q, so it has to be a NumPy array with one dimension that has "
         "the dtype float64 and is not read-only");
