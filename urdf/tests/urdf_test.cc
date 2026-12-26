@@ -298,6 +298,20 @@ TEST(UrdfTest, MisspelledNamesAreRejected) {
   EXPECT_EQ(meant_in_joint(R"(<mimic joint="j" multipler="2"/>)"), "'multiplier'?");
 }
 
+// From a real file: https://github.com/dartsim/dart/blob/main/data/urdf/wam/wam.urdf
+TEST(UrdfTest, ANameNextToTheRightOneIsNoMistake) {
+  // The complete matrix, and an attribute that belongs to another element
+  const std::string content = R"(<link name="a"> <inertial> <mass value="1"/>
+      <inertia ixx="1" ixy="0.1" ixz="0.2" iyx="0" iyy="2" iyz="0.3" izx="0" izy="0" izz="2.5"/>
+      </inertial> </link>)";
+  EXPECT_EQ(MessageFor(content), "none");
+  const RobotModel model =
+      ParseUrdf("<robot name=\"r\">" + content + "</robot>", {.root_joint = Joint::Free()});
+  EXPECT_EQ(model.FindBody("a").inertia.rotational_inertia()(1, 0), 0.1);
+  EXPECT_EQ(MessageForJoint("revolute", R"(<limit effort="1" k_velocity="0" velocity="1"/>)"),
+            "none");
+}
+
 // Names that the format or some programs know, but that do not matter here
 TEST(UrdfTest, ExtensionsAreIgnored) {
   EXPECT_EQ(MessageFor(R"(<material name="blue"/> <transmission/> <gazebo/> <ros2_control/>

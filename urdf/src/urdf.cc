@@ -169,7 +169,8 @@ std::string_view FindSimilar(std::string_view name, const Names& known_names) {
 }
 
 /// Rejects misspelled names of elements and attributes directly inside of an element. All others
-/// that the format does not know are extensions for some program, and ignored.
+/// that the format does not know are extensions for some program, and ignored. So is an attribute
+/// if the right one is there as well, such as `iyx` next to `ixy`.
 void CheckSpelling(const XMLElement& element, const Names& children, const Names& attributes) {
   for (const XMLElement* child = element.FirstChildElement(); child != nullptr;
        child = child->NextSiblingElement()) {
@@ -180,9 +181,9 @@ void CheckSpelling(const XMLElement& element, const Names& children, const Names
   for (const tinyxml2::XMLAttribute* attribute = element.FirstAttribute(); attribute != nullptr;
        attribute = attribute->Next()) {
     const std::string name = attribute->Name();
-    if (const std::string_view similar = FindSimilar(name, attributes); !similar.empty()) {
-      Fail(element, "has the unknown attribute '" + name + "'; did you mean '" +
-                        std::string(similar) + "'?");
+    const std::string similar(FindSimilar(name, attributes));
+    if (!similar.empty() && element.Attribute(similar.c_str()) == nullptr) {
+      Fail(element, "has the unknown attribute '" + name + "'; did you mean '" + similar + "'?");
     }
   }
 }

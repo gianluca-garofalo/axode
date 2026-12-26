@@ -58,7 +58,8 @@ namespace internal {
 ///
 /// Shapes, materials, transmissions, and the damping and friction of joints are ignored, and so are
 /// extensions of the format. An unknown name that is similar to a known one, such as `<inertail>`
-/// or `<limits>`, counts as a mistake and not as an extension.
+/// or `<limits>`, counts as a mistake and not as an extension. The exception is an attribute next to
+/// the right one, for example `iyx` if there is also `ixy`.
 ///
 /// Throws `ModelError` if the text does not describe a robot. The message contains the number of
 /// the line with the mistake.
