@@ -140,7 +140,7 @@ shares.)")
           "dynamics"_a, "task"_a, "v"_a, "desired_inertia"_a, "stiffness"_a, "damping"_a,
           "others"_a = nb::none(),
           "Computes the torques. See ``PdPlus.update``; in addition, the desired inertia has to be "
-          "positive definite.")
+          "symmetric and positive definite.")
       .def_prop_ro(
           "torques",
           [](const AnyFeedbackLinearization& self) {

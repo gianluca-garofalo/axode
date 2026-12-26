@@ -2,6 +2,7 @@
 
 #include <axode/control/tracking_control.h>
 #include <axode/spatial/internal/require.h>
+#include <overdot/matrix.h>
 
 #include <Eigen/Core>
 
@@ -100,6 +101,8 @@ FeedbackLinearization<kOrder>::FeedbackLinearization(Index rows, Index nv)
 
 template <int kOrder>
 void FeedbackLinearization<kOrder>::Compute() {
+  internal::Require(overdot::IsSymmetric(desired_inertia_),
+                    "FeedbackLinearization: the desired inertia is not symmetric or contains NaN");
   internal::Require(decomposition_.Compute(desired_inertia_),
                     "FeedbackLinearization: the desired inertia is not positive definite");
   for (int k = 0; k <= kOrder; ++k) {

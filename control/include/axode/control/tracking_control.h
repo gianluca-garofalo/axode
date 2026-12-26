@@ -222,7 +222,8 @@ class FeedbackLinearization {
   /// For a task with the given number of rows, and a system with `nv` velocities.
   FeedbackLinearization(Eigen::Index rows, Eigen::Index nv);
 
-  /// See `PdPlus`. In addition, throws `std::invalid_argument` if `Λ_d` is not positive definite.
+  /// See `PdPlus`. In addition, throws `std::invalid_argument` if `Λ_d` is not symmetric and
+  /// positive definite.
   template <int kDynamics, int kTask, typename Velocity, typename Inertia, typename Stiffness,
             typename Damping, typename Others>
   void Update(const TaskDynamics<kDynamics>& dynamics, const TrackingTask<kTask>& task,

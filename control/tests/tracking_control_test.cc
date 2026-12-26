@@ -213,6 +213,23 @@ TEST(FeedbackLinearizationTest, RejectsASingularDesiredInertia) {
   }
 }
 
+// The decomposition reads only the lower triangle, but some libraries fill only the upper one
+TEST(FeedbackLinearizationTest, RejectsADesiredInertiaThatIsNotSymmetric) {
+  const Sizes sizes{7, 3};
+  const TrackingTask<1> task = SomeTask<1>(sizes);
+  const TaskDynamics<> dynamics = DynamicsOf<0>(SomeEquation<0>(sizes.system), task);
+  const MatrixXd gain = MatrixXd::Identity(sizes.task, sizes.task);
+  FeedbackLinearization control(sizes.task, sizes.system);
+  for (const double entry : {0.5, std::numeric_limits<double>::quiet_NaN()}) {
+    MatrixXd desired_inertia = gain;
+    desired_inertia(0, 2) = entry;
+    ExpectMessage("the desired inertia is not symmetric or contains NaN", [&] {
+      control.Update(dynamics, task, VectorXd::Zero(sizes.system), desired_inertia, gain, gain,
+                     NoOthers(sizes.system));
+    });
+  }
+}
+
 TEST(TrackingControlTest, OfAllJoints) {
   constexpr Index kSize = 7;
   const EquationOfMotion<2> equation = SomeEquation<2>(kSize);
