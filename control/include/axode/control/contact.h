@@ -23,7 +23,9 @@ struct FrictionPyramid {
   /// in the planes of the first two.
   Eigen::Matrix3d axes = Eigen::Matrix3d::Identity();
   int sides = 4;
-  /// Largest force along the normal.
+  /// Largest force along the normal. If it is zero, there is no force at all, for example while a
+  /// foot is in the air, and the number of constraints stays the same. Let it grow from zero after
+  /// the foot has touched the ground, so that the forces on the other feet do not jump.
   double max_force = kUnbounded;
 };
 
@@ -50,7 +52,10 @@ void ResultantWrenchMatrix(const Eigen::Ref<const Eigen::Matrix3Xd>& points,
                            const Eigen::Vector3d& center, Eigen::Ref<Eigen::MatrixXd> result);
 
 /// The point of a plane about which contact forces have no tipping moment, or nothing if there is
-/// no force normal to the plane, for example because the robot jumps.
+/// no force normal to the plane.
+///
+/// If the robot jumps, measured or calculated forces are small, but not exactly zero, and the point
+/// can be anywhere. So compare the normal force with a part of the weight first.
 ///
 /// A flat foot can only provide a wrench whose zero moment point is inside of its support area. If
 /// all forces act in the plane, this is their center of pressure.

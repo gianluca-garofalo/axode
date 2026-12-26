@@ -69,6 +69,17 @@ TEST(LimitContactForceTest, WithoutFrictionTheContactStillCannotPull) {
   EXPECT_TRUE((pull.array() < pyramid.lower().array()).any());
 }
 
+// From there, it can grow after a foot has touched the ground, so that the forces on the other feet
+// do not jump: https://github.com/stack-of-tasks/tsid/issues/88
+TEST(LimitContactForceTest, ALargestForceOfZeroPermitsNoForceAtAll) {
+  const auto constraints = Constraints({.friction = 0.7, .max_force = 0.0});
+  EXPECT_EQ(LargestViolation(constraints, Vector3d::Zero()), 0.0);
+  for (int i = 0; i < 100; ++i) {
+    const Vector3d force = SomeMatrix(0.0, 3, 1, i);
+    EXPECT_GT(LargestViolation(constraints, force), 0.1 * force.norm());
+  }
+}
+
 TEST(LimitContactForceTest, SelectsTheVariablesOfALargerProblem) {
   const FrictionPyramid ground{.friction = 0.7};
   const LinearConstraints<> alone = Constraints(ground);
