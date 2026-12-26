@@ -56,16 +56,14 @@ AnyMovingFrame ComposeFrames(const AnyMovingFrame& ab, const AnyMovingFrame& bc)
   if (ab.order() != bc.order()) {
     throw nb::value_error("both frames have to know the same number of time derivatives");
   }
+  // With "-> AnyMovingFrame" at one of these functions, Clang forgets to compile a part of
+  // std::make_shared, and Python cannot load the module: https://github.com/llvm/llvm-project/issues/176023
   return ab.Visit([&]<int k>(const MovingFrame<k>& first, auto /*order*/) {
-    return bc.Visit(
-        [&]<int kOther>(const MovingFrame<kOther>& second, auto /*order*/) -> AnyMovingFrame {
-          if constexpr (kOther == k) {
-            return NewFrame<k>(first.jacobian.cols(),
-                               [&](MovingFrame<k>& result) { Compose(first, second, result); });
-          } else {
-            throw nb::value_error("unreachable");
-          }
-        });
+    return NewFrame<k>(first.jacobian.cols(), [&](MovingFrame<k>& result) {
+      bc.Visit([&](const auto& second, auto order) {
+        if constexpr (order == k) Compose(first, second, result);
+      });
+    });
   });
 }
 
