@@ -10,6 +10,7 @@
 
 #include <array>
 #include <cmath>
+#include <stdexcept>
 
 namespace axode {
 namespace {
@@ -71,6 +72,12 @@ INSTANTIATE_TEST_SUITE_P(AllSequences, RotationTest,
                                          std::array{0, 1, 0}, std::array{0, 2, 0},
                                          std::array{1, 0, 1}, std::array{1, 2, 1},
                                          std::array{2, 0, 2}, std::array{2, 1, 2}));
+
+// The sequence z, y, x is often called 3-2-1
+TEST(EulerRateMatrixTest, RejectsAxesThatDoNotExist) {
+  EXPECT_THROW((void)EulerRateMatrix(kAngles, 3, 2, 1), std::invalid_argument);
+  EXPECT_THROW((void)EulerRateMatrix(kAngles, 0, 1, -1), std::invalid_argument);
+}
 
 TEST(ModifiedRodriguesParametersTest, AreTheTangentOfAQuarterOfTheAngle) {
   const Vector3d axis = Vector3d(1.0, 2.0, 3.0).normalized();

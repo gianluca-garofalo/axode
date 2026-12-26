@@ -7,12 +7,14 @@
 #ifndef AXODE_SPATIAL_ROTATION_H_
 #define AXODE_SPATIAL_ROTATION_H_
 
+#include <axode/spatial/internal/require.h>
 #include <axode/spatial/internal/scalar.h>
 #include <axode/spatial/twist.h>
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 
+#include <initializer_list>
 #include <type_traits>
 
 namespace axode {
@@ -57,12 +59,16 @@ template <typename Scalar>
 /// @endcode
 ///
 /// The matrix is singular if the first and the third axis coincide, which is known as gimbal lock.
+/// Throws `std::invalid_argument` if an axis is not 0, 1 or 2.
 template <typename Derived>
 [[nodiscard]] Eigen::Matrix3<typename Derived::Scalar> EulerRateMatrix(
     const Eigen::MatrixBase<Derived>& angles, int a0, int a1, int a2) {
   EIGEN_STATIC_ASSERT_VECTOR_SPECIFIC_SIZE(Derived, 3);
   using Scalar = typename Derived::Scalar;
   using Vector = Eigen::Vector3<Scalar>;
+  for (const int axis : {a0, a1, a2}) {
+    internal::Require(0 <= axis && axis <= 2, "EulerRateMatrix: an axis is not 0, 1 or 2");
+  }
   // Every rate is an angular velocity about its axis, which the rotations before it have turned
   const Eigen::AngleAxis<Scalar> first(angles[0], Vector::Unit(a0));
   const Eigen::AngleAxis<Scalar> second(angles[1], Vector::Unit(a1));
