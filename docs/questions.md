@@ -1129,10 +1129,10 @@ const VectorXd command = control.torques() - equation.gravity_torques;
 ### The robot vibrates
 
 The torque stays the same during a whole cycle, and this limits the damping. A joint with the inertia `m`
-becomes unstable if its damping is larger than `2 m / T` for cycles of the duration `T`, and even earlier if
-its velocity is measured with a delay. This happens to the light joints of the wrist first, above all in a
-simulation without the inertia of the motors. `DampingDesign` chooses a damping that fits the present
-inertia:
+becomes unstable if its damping is larger than `2 m / T` for cycles of the duration `T`. If its velocity is
+one cycle old, the limit is `m / T`, and if it is two cycles old, `0.6 m / T`. A filter is such a delay, too.
+This happens to the light joints of the wrist first, above all in a simulation without the inertia of the
+motors. `DampingDesign` chooses a damping that fits the present inertia:
 
 ```cpp
 damping.Update(task_dynamics.inertia(), stiffness.asDiagonal(), 1.0);  // the damping ratio

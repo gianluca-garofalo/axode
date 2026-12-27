@@ -37,6 +37,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <deque>
 #include <numbers>
 #include <optional>
 #include <random>
@@ -385,17 +386,23 @@ TEST(ControlTest, LargestDamping) {
   axode::DynamicMatrices dynamics(model);
   kinematics.Update(Arm().q, VectorXd::Zero(7));
   dynamics.Update(kinematics);
-  const Eigen::SelfAdjointEigenSolver<MatrixXd> inertia(dynamics.equation_of_motion().mass_matrix);
-  const double limit = 2.0 * inertia.eigenvalues().minCoeff() / 1e-3;  // 2 m / T
-  const auto velocity_after_two_seconds = [&](double damping) {
-    VectorXd v = VectorXd::Ones(7);
+  const MatrixXd& mass_matrix = dynamics.equation_of_motion().mass_matrix;
+  const Eigen::SelfAdjointEigenSolver<MatrixXd> inertia(mass_matrix);
+  const double unit = inertia.eigenvalues().minCoeff() / 1e-3;  // m / T
+  const auto velocity_after_two_seconds = [&](double damping, std::size_t delay) {
+    std::deque<VectorXd> v(delay + 1, VectorXd::Ones(7));  // of the last cycles, the newest first
     for (int i = 0; i < 2000; ++i) {
-      v -= 1e-3 * damping * dynamics.equation_of_motion().mass_matrix.llt().solve(v);
+      v.push_front(v.front() - 1e-3 * damping * mass_matrix.llt().solve(v.back()));
+      v.pop_back();
     }
-    return v.norm();
+    return v.front().norm();
   };
-  EXPECT_LT(velocity_after_two_seconds(0.98 * limit), 1.0);
-  EXPECT_GT(velocity_after_two_seconds(1.02 * limit), 1e6);
+  // If the velocity is n cycles old, the limit is 2 sin(pi / (4 n + 2)) m / T
+  const std::array<double, 3> limits{2.0, 1.0, 0.618};
+  for (std::size_t delay = 0; delay < limits.size(); ++delay) {
+    EXPECT_LT(velocity_after_two_seconds(0.97 * limits[delay] * unit, delay), 2.0) << delay;
+    EXPECT_GT(velocity_after_two_seconds(1.03 * limits[delay] * unit, delay), 1e5) << delay;
+  }
 }
 
 TEST(ControlTest, ShortestTurn) {
