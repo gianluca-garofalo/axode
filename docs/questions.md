@@ -393,6 +393,30 @@ const Vector3d angular_velocity =
 Do not use such angles in a controller. At a pitch of 90°, they are not unique, and their rates become
 infinite. `TrackPose` and `TrackOrientation` do not need them.
 
+### How do I get an orientation from a direction?
+
+A direction, such as the normal of a surface, does not tell how far the hand is turned about it. If this does
+not matter, let the hand [track the direction only](#only-the-position-matters-or-the-direction-of-a-tool).
+Otherwise, choose an orientation whose z axis points there, for example the one closest to the present one:
+
+```cpp
+const Matrix3d closest =
+    Eigen::Quaterniond::FromTwoVectors(hand.linear().col(2), direction).normalized() *
+    hand.linear();
+```
+
+Or say where the x axis points, as far as the direction permits it:
+
+```cpp
+Matrix3d rotation;
+rotation.col(2) = direction.normalized();
+rotation.col(1) = rotation.col(2).cross(forward).normalized();
+rotation.col(0) = rotation.col(1).cross(rotation.col(2));
+```
+
+This does not work if `forward` is parallel to the direction. The angles between a direction and the axes
+are not roll, pitch and yaw.
+
 ### How do I get the difference between two orientations?
 
 ```cpp

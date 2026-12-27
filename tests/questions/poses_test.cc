@@ -311,6 +311,39 @@ TEST(PosesTest, OtherAxes) {
   }
 }
 
+TEST(PosesTest, OrientationFromADirection) {
+  const auto [model, q, v, a] = Arm();
+  axode::Kinematics<0> kinematics(model);
+  kinematics.Update(q);
+  const axode::Pose<double> hand = kinematics.PoseOf(model.FindFrame("hand"));
+  const Vector3d forward(1.0, 0.0, 0.0);
+  // Close to the opposite direction, Eigen's quaternion is not exactly of unit length
+  for (const Vector3d& direction :
+       {Vector3d(0.3, -1.0, 1.6), Vector3d(-hand.linear().col(2) + 1e-5 * hand.linear().col(0))}) {
+    // begin closest_orientation
+    const Matrix3d closest =
+        Eigen::Quaterniond::FromTwoVectors(hand.linear().col(2), direction).normalized() *
+        hand.linear();
+    // end
+    // begin forward_and_direction
+    Matrix3d rotation;
+    rotation.col(2) = direction.normalized();
+    rotation.col(1) = rotation.col(2).cross(forward).normalized();
+    rotation.col(0) = rotation.col(1).cross(rotation.col(2));
+    // end
+    for (const Matrix3d& result : {closest, rotation}) {
+      EXPECT_TRUE(result.isUnitary(1e-14));
+      EXPECT_GT(result.determinant(), 0.0);
+      EXPECT_TRUE(IsNear(result.col(2), direction.normalized(), 1e-9));
+    }
+    // Every other turn is larger than the angle between both directions
+    const double angle = std::acos(hand.linear().col(2).dot(direction.normalized()));
+    EXPECT_NEAR(axode::Log(Matrix3d(closest * hand.linear().transpose())).norm(), angle, 1e-9);
+    EXPECT_NEAR(rotation.col(1).dot(forward), 0.0, 1e-15);
+    EXPECT_GT(rotation.col(0).dot(forward), 0.0);
+  }
+}
+
 TEST(PosesTest, PartialDerivativesOfTheJacobian) {
   const auto [model, q, v, a] = Arm();
   axode::Kinematics<0> kinematics(model);
