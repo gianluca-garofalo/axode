@@ -222,6 +222,56 @@ def test_calibration():
     np.testing.assert_allclose(placement, drawing, atol=0.02)
 
 
+def test_equation_of_motion_by_hand():
+    # An accepted answer has two mistakes: https://robotics.stackexchange.com/questions/23870
+    upper = axode.Inertia.from_center_of_mass(1.5, [0.2, 0, 0], np.diag([0, 0.03, 0.03]))
+    lower = axode.Inertia.from_center_of_mass(0.8, [0.15, 0, 0], np.diag([0, 0.01, 0.01]))
+    elbow = axode.make_pose([0.4, 0, 0])
+    q, v = np.array([0.3, -1.1]), np.array([0.7, 1.9])
+    a = 0.04 + 1.5 * 0.2**2 + 0.8 * (0.4**2 + 0.15**2)
+    b = 0.8 * 0.4 * 0.15
+    c = 0.01 + 0.8 * 0.15**2
+
+    def mass_matrix(q):
+        cosine = np.cos(q[1])
+        return overdot.array([[a + 2 * b * cosine, c + b * cosine], [c + b * cosine, c]])
+
+    def gravity_torques(q):
+        first, second = 9.81 * np.cos(q[0]), 9.81 * np.cos(q[0] + q[1])
+        return np.array(
+            [(1.5 * 0.2 + 0.8 * 0.4) * first + 0.8 * 0.15 * second, 0.8 * 0.15 * second]
+        )
+
+    # begin coriolis_matrix
+    def coriolis_matrix(q, v):
+        moving = [mass_matrix(overdot.with_derivatives(q, d)) for d in np.eye(len(q))]
+        partials = np.array([overdot.derivative(m, 1) for m in moving])  # by q[0], q[1] and so on
+        rows = partials @ v
+        return 0.5 * (np.tensordot(v, partials, 1) + rows.T - rows)
+
+    # end
+
+    # begin compare_by_hand
+    hinge = axode.Joint.revolute([0, -1, 0])  # lifts the x axis
+    builder = axode.RobotBuilder("two links")
+    builder.add_link("upper", joint=hinge, inertia=upper)
+    builder.add_link("lower", parent="upper", joint=hinge, placement=elbow, inertia=lower)
+    model = builder.build()
+    kinematics = axode.Kinematics(model, order=1)
+    dynamics = axode.DynamicMatrices(model)
+    kinematics.update(q, v)
+    dynamics.update(kinematics)
+    right = dynamics.equation_of_motion
+    np.testing.assert_allclose(overdot.value(mass_matrix(q)), right.mass_matrix, atol=1e-9)
+    np.testing.assert_allclose(coriolis_matrix(q, v) @ v, right.coriolis_matrix @ v, atol=1e-9)
+    np.testing.assert_allclose(gravity_torques(q), right.gravity_torques, atol=1e-9)
+    # end
+    np.testing.assert_allclose(coriolis_matrix(q, v), right.coriolis_matrix, atol=1e-14)
+    # Half of dM/dt is not enough: https://robotics.stackexchange.com/questions/114213
+    rate = overdot.derivative(mass_matrix(overdot.with_derivatives(q, v)), 1)
+    assert np.abs(0.5 * rate @ v - right.coriolis_matrix @ v).max() > 0.05
+
+
 def test_distances_of_other_shapes():
     mujoco = pytest.importorskip("mujoco", exc_type=ImportError)
     model = axode.load_urdf(ROBOTS / "arm.urdf")

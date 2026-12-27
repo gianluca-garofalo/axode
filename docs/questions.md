@@ -842,6 +842,40 @@ parent = kinematics.pose_of("link3")
 placement = axode.inverse(parent) @ kinematics.pose_of("error of link4")
 ```
 
+### I derived the equation of motion by hand. Is it right?
+
+Describe the robot once more with a `RobotBuilder`, and compare both. Zero is a bad choice for the positions
+and velocities, because many mistakes have no effect there:
+
+```python
+hinge = axode.Joint.revolute([0, -1, 0])  # lifts the x axis
+builder = axode.RobotBuilder("two links")
+builder.add_link("upper", joint=hinge, inertia=upper)
+builder.add_link("lower", parent="upper", joint=hinge, placement=elbow, inertia=lower)
+model = builder.build()
+kinematics = axode.Kinematics(model, order=1)
+dynamics = axode.DynamicMatrices(model)
+kinematics.update(q, v)
+dynamics.update(kinematics)
+right = dynamics.equation_of_motion
+np.testing.assert_allclose(overdot.value(mass_matrix(q)), right.mass_matrix, atol=1e-9)
+np.testing.assert_allclose(coriolis_matrix(q, v) @ v, right.coriolis_matrix @ v, atol=1e-9)
+np.testing.assert_allclose(gravity_torques(q), right.gravity_torques, atol=1e-9)
+```
+
+Many matrices `C` lead to the same torques, so compare the product `C v`. The one that the control laws need
+follows from the mass matrix, if your function for it also accepts the numbers of Overdot:
+
+```python
+def coriolis_matrix(q, v):
+    moving = [mass_matrix(overdot.with_derivatives(q, d)) for d in np.eye(len(q))]
+    partials = np.array([overdot.derivative(m, 1) for m in moving])  # by q[0], q[1] and so on
+    rows = partials @ v
+    return 0.5 * (np.tensordot(v, partials, 1) + rows.T - rows)
+```
+
+A frequent mistake is to use half of `dM/dt`, which is only the first part of this sum.
+
 ## Contacts and closed chains
 
 ### Which torques and contact forces hold a standing robot?

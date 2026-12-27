@@ -265,9 +265,11 @@ for a robot, but they can also come from a hand-written model or from another li
 
 ``C`` is not unique. It has to be one for which ``dM - 2 C`` is skew-symmetric, that is, for which
 ``dM = C + C.T``. Control laws that are based on passivity need this property, and all functions of
-this package preserve it. If a library provides nothing but the sum ``C v + g``, it can take the
-place of ``g``, with a ``C`` that is zero. This is enough for ``FeedbackLinearization`` and
-``ConstrainedMotion``.)")
+this package preserve it. It can only be checked if all matrices come with their derivatives.
+``dM / 2`` also has this property, but its torques ``C v`` are wrong.
+
+If a library provides nothing but the sum ``C v + g``, it can take the place of ``g``, with a ``C``
+that is zero. This is enough for ``FeedbackLinearization`` and ``ConstrainedMotion``.)")
       .def(
           "__init__",
           [](AnyEquationOfMotion* self, const AnyArray& mass_matrix,

@@ -29,7 +29,10 @@ namespace axode {
 ///
 /// `C` is not unique. It has to be one for which `Ṁ - 2 C` is skew-symmetric, that is, for which
 /// `Ṁ = C + Cᵀ`. Control laws that are based on passivity need this property, and all functions of
-/// this library preserve it. It can only be checked if the derivative of the mass matrix is given.
+/// this library preserve it. It can only be checked if all matrices come with their derivatives.
+/// `Ṁ / 2` also has this property, but its torques `C v` are wrong; docs/questions.md shows how to
+/// check matrices that are derived by hand.
+///
 /// If a library provides nothing but the sum `C v + g`, it can take the place of `g`, with a `C`
 /// that is zero. This is enough for `FeedbackLinearization` and `ConstrainedMotion`.
 ///
