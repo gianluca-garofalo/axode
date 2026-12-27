@@ -81,6 +81,10 @@ TEST(DynamicsTest, Torques) {
     };
     EXPECT_NEAR(gravity[i], RateAtZero(energy)(0, 0), 1e-9) << i;
   }
+  // The same path with another speed
+  const double c = 1.7;
+  inverse_dynamics.Update(q, c * v, c * c * a);
+  EXPECT_TRUE(IsNear(inverse_dynamics.torques(), gravity + c * c * (motion - gravity), 1e-12));
 }
 
 TEST(DynamicsTest, LoadThatComesAndGoes) {

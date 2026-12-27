@@ -641,6 +641,9 @@ inverse_dynamics.Update(q, zero, zero);
 const VectorXd gravity = inverse_dynamics.torques();  // g, holds the robot where it is
 ```
 
+If the robot moves along the same path with `c` times the speed, the acceleration is `c * c * a`, and the
+torques are `gravity + c * c * (motion - gravity)`. This tells how fast a given motor permits it to be.
+
 If you need the matrices, `DynamicMatrices` calculates them. Their inverse is hardly ever necessary:
 `ForwardDynamics` gives the acceleration for given torques, and `mass_matrix.llt().solve(x)` solves an
 equation. `CentroidalDynamics` calculates the center of mass, its Jacobian, and the momentum of the whole
