@@ -1195,6 +1195,21 @@ than `v`. If a joint without a motor needs a torque at the goal, the robot canno
 wheels, the linear model has to know that they roll:
 see [above](#how-do-i-balance-a-robot-on-two-wheels).
 
+The linear model is wrong far away from the goal. A pendulum swings up if it gets the energy that it has at
+the top, even if its motor is too weak to lift it:
+
+```python
+kinematics.update(q, v)
+matrices.update(kinematics)
+mass_matrix = matrices.equation_of_motion.mass_matrix
+potential_energy = overdot.value(matrices.centroidal.potential_energy())
+missing_energy = energy_at_top - (0.5 * v @ mass_matrix @ v + potential_energy)
+torques = np.clip(factor * missing_energy * np.copysign(1.0, v), -max_torque, max_torque)
+```
+
+Change to the LQR where its torques are possible. The set of states with `x @ p @ x < limit`, where `x` contains
+the error and the velocity as above, is a good choice, because the robot does not leave it again.
+
 ### The hand stays below its goal, or it moves up
 
 If it stays **below** the goal, there is a weight that the model does not know. The controller is a spring,

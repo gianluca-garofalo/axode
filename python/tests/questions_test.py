@@ -357,3 +357,37 @@ def test_balance_of_a_pole():
         v = v + 0.005 * robot.acceleration
         q = model.integrate(q, v, 0.005)
     np.testing.assert_allclose(q, goal, atol=1e-4)
+
+
+def test_swing_up_of_a_pendulum():
+    """3 N m lift a pendulum that needs 9.81 N m, and then hold it at the top."""
+    scipy = pytest.importorskip("scipy")
+    tip = axode.Inertia.from_center_of_mass(1.0, [0, 0, 1.0], np.zeros((3, 3)))
+    joint = axode.Joint.revolute([0, 1, 0])
+    model = axode.RobotBuilder("pendulum").add_link("rod", joint=joint, inertia=tip).build()
+    a, b = np.array([[0.0, 1.0], [9.81, 0.0]]), np.array([[0.0], [1.0]])
+    p = scipy.linalg.solve_continuous_are(a, b, np.eye(2), np.eye(1))
+    kinematics = axode.Kinematics(model, order=1)
+    matrices = axode.DynamicMatrices(model)
+    robot = axode.ForwardDynamics(model)
+    energy_at_top, factor, max_torque = 9.81, 2.0, 3.0
+    q, v = np.array([np.pi]), np.zeros(1)
+    largest_torque = 0.0
+    for _ in range(4000):
+        x = np.array([np.remainder(q[0] + np.pi, 2 * np.pi) - np.pi, v[0]])
+        # begin swing_up
+        kinematics.update(q, v)
+        matrices.update(kinematics)
+        mass_matrix = matrices.equation_of_motion.mass_matrix
+        potential_energy = overdot.value(matrices.centroidal.potential_energy())
+        missing_energy = energy_at_top - (0.5 * v @ mass_matrix @ v + potential_energy)
+        torques = np.clip(factor * missing_energy * np.copysign(1.0, v), -max_torque, max_torque)
+        # end
+        if x @ p @ x < 1.0:
+            torques = -b.T @ p @ x
+        largest_torque = max(largest_torque, abs(torques[0]))
+        robot.update(kinematics, torques)
+        v = v + 0.002 * robot.acceleration
+        q = q + 0.002 * v
+    assert largest_torque <= max_torque
+    np.testing.assert_allclose([np.sin(q[0] / 2), v[0]], 0, atol=1e-4)
