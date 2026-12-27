@@ -37,7 +37,6 @@
 
 namespace {
 
-using Eigen::Matrix2d;
 using Eigen::MatrixXd;
 using Eigen::Vector2d;
 using Eigen::Vector3d;
@@ -169,15 +168,28 @@ TEST(ClosedChainTest, FourBarLinkage) {
   // end
   axode::Kinematics<1> kinematics(linkage);
   axode::DynamicMatrices dynamics(linkage);
-  VectorXd closed = Vector3d(-1.0, 0.5, -1.2);
-  for (int i = 0; i < 20; ++i) {  // Newton's method; the crank stays where it is
-    kinematics.Update(closed, VectorXd::Zero(3));
-    gap.Update(kinematics);
-    Matrix2d jacobian;
-    jacobian << Value(gap.jacobian).block<1, 2>(0, 1), Value(gap.jacobian).block<1, 2>(2, 1);
-    const Vector3d opening = Value(gap.pose).translation();
-    closed.tail<2>() -= jacobian.partialPivLu().solve(Vector2d(opening.x(), opening.z()));
-  }
+  const auto close = [&](VectorXd q) {
+    const VectorXd v = VectorXd::Zero(3);
+    // begin parallel_robot
+    for (int i = 0; i < 20; ++i) {
+      kinematics.Update(q, v);
+      gap.Update(kinematics);
+      const MatrixXd others = Value(gap.jacobian).topRightCorner(3, 2);
+      const Vector3d opening = Value(gap.pose).translation();
+      q.tail<2>() -= others.completeOrthogonalDecomposition().solve(opening);
+    }
+    // end
+    return q;
+  };
+  const VectorXd closed = close(Vector3d(-1.0, 0.5, -1.2));
+  // The hinge is where the circles of the coupler and of the rocker intersect
+  const Vector3d hinge_of_crank = 0.2 * Vector3d(std::cos(1.0), 0.0, std::sin(1.0));
+  const Vector3d last_hinge =
+      Value(kinematics.PoseOf(linkage.FindFrame("end of coupler"))).translation();
+  EXPECT_EQ(closed[0], -1.0);
+  EXPECT_LT(Value(gap.pose).translation().norm(), 1e-14);
+  EXPECT_NEAR((last_hinge - hinge_of_crank).norm(), 0.5, 1e-14);
+  EXPECT_NEAR((last_hinge - Vector3d(0.5, 0.0, 0.0)).norm(), 0.4, 1e-14);
 
   // Lets the linkage swing for a second. Returns the change of its energy and the largest gap.
   const VectorXd torques = VectorXd::Zero(3);

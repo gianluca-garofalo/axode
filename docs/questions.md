@@ -674,6 +674,25 @@ Give `task` six rows for each of them, and call `TrackPose` for all. `q` has one
 here, so `model.Integrate(q, step, 1.0, q)` takes the place of the sum. Only the joints behind the base can
 have limits, which are the last `model.nv() - 6` entries.
 
+### How do I calculate the kinematics of a parallel robot?
+
+Describe it as a [closed chain](#my-robot-has-a-closed-chain-such-as-a-four-bar-linkage), and let Newton's
+method close it, beginning with a similar configuration. For the forward kinematics, the joints that have a
+motor stay where they are. Here, this is only the first one, the crank of the linkage:
+
+```cpp
+for (int i = 0; i < 20; ++i) {
+  kinematics.Update(q, v);
+  gap.Update(kinematics);
+  const MatrixXd others = Value(gap.jacobian).topRightCorner(3, 2);
+  const Vector3d opening = Value(gap.pose).translation();
+  q.tail<2>() -= others.completeOrthogonalDecomposition().solve(opening);
+}
+```
+
+For the inverse kinematics of a delta robot or of a Stewart platform, the platform stays where it is instead.
+Several loops add more rows. The robot has as many degrees of freedom as `nv` minus the rank of all rows.
+
 ### How do I consider limits, obstacles or several goals at once?
 
 With a solver for quadratic programs, which finds the best velocities or accelerations in every cycle.
@@ -1059,8 +1078,8 @@ linkage.Integrate(q, v, time_step, q);
 ```
 
 `rate` keeps the gap small. Without it, the errors of the integration add up. Joints without a motor have the
-torque zero. The simulation has to begin with a chain that is closed: `gap.pose` and `gap.jacobian` are all
-that Newton's method needs to find such a configuration.
+torque zero. The simulation has to begin with a chain that is closed.
+[Newton's method](#how-do-i-calculate-the-kinematics-of-a-parallel-robot) finds such a configuration.
 
 Which torque does a desired motion need? The joints 1 and 2 follow the crank, so eliminate them. Here, `w` and
 `dw` are the velocity and the acceleration of the crank, and `crank` is a `VelocityChange<>` from three
