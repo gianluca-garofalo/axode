@@ -67,6 +67,38 @@ There are also differences in the behavior:
   `-march=native`, their matrices lie at other places in the memory, and the program crashes. Load the
   robot in the module instead.
 
+## Inverse kinematics
+
+This function finds joint positions for a pose of the hand. It does the same as
+[the one in C++](questions.md#how-do-i-find-the-joint-positions-for-a-pose-of-the-hand), where you also find
+what to do if it returns nothing:
+
+```python
+def find_configuration(model, frame, goal, q, tolerance=1e-9):
+    """Returns None if the goal is out of reach, or if the search gets stuck on the way."""
+    lower, upper = model.limits.lower, model.limits.upper
+    kinematics = axode.Kinematics(model, order=0)
+    motion = axode.FrameMotion(model, frame, order=0)
+    task = axode.TrackingTask(6, model.nv, order=0)
+    for _ in range(100):
+        kinematics.update(q)
+        motion.update(kinematics)
+        task.clear()
+        axode.track_pose(motion, overdot.constant(goal), task)
+        error = task.error
+        if np.linalg.norm(error) < tolerance:
+            return q
+        # A joint at its limit rests while the error pushes it outward
+        j = task.jacobian
+        j = j * (np.clip(q - j.T @ error, lower, upper) != q)
+        # Damped least squares. The damping vanishes close to the goal.
+        damping = 1e-9 + 1e-2 * error @ error
+        step = -j.T @ np.linalg.solve(j @ j.T + damping * np.eye(6), error)
+        step /= max(1, 2 * np.abs(step).max())  # at most half a radian
+        q = np.clip(q + step, lower, upper)
+    return None
+```
+
 ## Speed
 
 One cycle of the controller in [compliant_arm.py](../examples/python/compliant_arm.py), for an arm with

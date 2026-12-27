@@ -646,6 +646,11 @@ We tried ten arms with three to seven joints, two of them with a slider: the fir
 and all of the poses within reach, and the others nearly all of the rest. Lengths have to be in meters,
 because the search weighs them against radians. In millimeters, it finds much less.
 
+Many arms reach the same pose in several ways, for example with the elbow up or down. The loop above finds the
+others too if it goes on after the first result.
+
+The page about Python contains [the same search in Python](python.md#inverse-kinematics).
+
 ### Only the position matters, or the direction of a tool
 
 Then the task has fewer rows. This is enough for a drill, for example, which points along the z axis of the

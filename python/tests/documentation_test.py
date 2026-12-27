@@ -63,6 +63,23 @@ def test_notes_about_python():
         names["velocity"], [-0.4 * rate * np.sin(angle), 0.4 * rate * np.cos(angle), rate]
     )
 
+    model = axode.load_urdf("arm.urdf")
+    lower, upper = model.limits.lower, model.limits.upper
+    generator = np.random.default_rng(3)
+    kinematics = axode.Kinematics(model, order=0)
+    num_found = 0
+    for _ in range(20):
+        kinematics.update(generator.uniform(lower, upper))
+        goal = kinematics.pose_of("hand")
+        q = names["find_configuration"](model, "hand", goal, (lower + upper) / 2)
+        if q is None:
+            continue
+        num_found += 1
+        kinematics.update(q)
+        np.testing.assert_allclose(kinematics.pose_of("hand"), goal, atol=2e-9)
+        assert np.all((lower <= q) & (q <= upper))
+    assert num_found >= 15
+
 
 def test_type_hints():
     # A default value like "Joint.fixed()" in a signature became "import Joint", so that editors and
