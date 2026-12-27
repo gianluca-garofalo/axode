@@ -16,7 +16,8 @@ these allocates any:
 - `Update` of all calculations, such as `Kinematics`, `ForwardDynamics`, `TaskDynamics` and `PdPlus`
 - functions that add something to an object, such as `TrackPose` and `LimitMotion`
 - functions that write into their last argument, such as `RobotModel::Integrate`
-- calculations with numbers, poses, twists and matrices of a fixed size
+- calculations with numbers, poses, twists and matrices of a fixed size, except for `PseudoInverse`,
+  `NullSpaceBasis` and `SmoothNullSpaceBasis` of Overdot
 - `Spline::Evaluate`, `Spline::EvaluateDerivative` and `SmoothingFilter::Update` of the library
   [Knotwise](https://github.com/gianluca-garofalo/knotwise)
 
@@ -32,8 +33,11 @@ This works for a sum that begins with a vector, to which products of a matrix an
 `damping * v + torques` and `damping * (v - desired_v)` need memory in spite of `noalias()`.
 
 If an argument contains a product of matrices, calculate the product in this way before the call. Some
-functions need a temporary copy of it otherwise. A product of two matrices with derivatives allocates
-memory whenever its size differs from the one before; `a.lazyProduct(b)` does not.
+functions need a temporary copy of it otherwise.
+
+On processors with vector instructions, such as those of a PC, a product of two matrices with derivatives
+and more than about ten rows allocates memory in the first cycle, and again whenever its size differs from
+the one before. `a.lazyProduct(b)` does not.
 
 `Kinematics` and all others write their results into the same memory in every cycle. The control loop of
 [robot_arm.cc](../examples/robot_arm.cc) needs neither allocations nor system calls. On Linux, lock the
