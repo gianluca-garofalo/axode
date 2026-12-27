@@ -776,6 +776,21 @@ const Eigen::Vector2d rates =
 `VelocityChange` with `overdot::NullSpaceBasis(rolling.matrix())` gives an equation of motion without the
 forces at the wheels. `steered_wheels.h` is for wheels that can be steered.
 
+The rollers of an omni wheel or a mecanum wheel leave a single constraint: the point that touches the ground
+does not move along the axis of the roller there. So the `jacobian` of these constraints has one row per wheel:
+
+```cpp
+// In every cycle, for the wheel i. The axis of the roller at the ground is given in the chassis
+wheel.Update(kinematics);
+rolling.Clear();
+Check(RollWheel(wheel, Vector3d::UnitY(), radius, rolling));
+const Eigen::Vector3<overdot::Number<1>> roller =
+    kinematics.PoseOf(chassis).linear() * overdot::Constant(axis_of_roller);
+jacobian.row(i).noalias() = roller.transpose() * rolling.matrix();
+```
+
+It takes the place of `rolling.matrix()` above and in `ConstrainedMotion`.
+
 ### How do I balance a robot on two wheels?
 
 An LQR needs a linear model, but a `StateSpace` does not know that the wheels roll without slipping. So only

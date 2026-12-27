@@ -29,7 +29,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -266,6 +268,80 @@ TEST(WheelsTest, VehicleWithTwoDrives) {
   motion.Update(dynamics.equation_of_motion(), v, torques, rolling.matrix());
   EXPECT_TRUE(
       IsNear(Value(basis) * rate_of_w + Derivative<1>(basis) * w, motion.acceleration(), 1e-12));
+}
+
+// Asked, for example, here: https://robotics.stackexchange.com/questions/21303
+TEST(WheelsTest, MecanumWheels) {
+  const double radius = 0.1;
+  const axode::Inertia disk = axode::Inertia::FromCenterOfMass(
+      1.0, Vector3d::Zero(), Vector3d(0.0025, 0.005, 0.0025).asDiagonal());
+  axode::RobotBuilder builder("vehicle");
+  builder.AddLink({.name = "chassis",
+                   .joint = axode::Joint::Planar(Vector3d::UnitZ()),
+                   .inertia = axode::Inertia::FromCenterOfMass(
+                       20.0, Vector3d::Zero(), Vector3d(0.5, 0.6, 0.8).asDiagonal())});
+  const MatrixXd centers{{0.3, 0.3, -0.3, -0.3}, {0.25, -0.25, 0.25, -0.25}, {0.0, 0.0, 0.0, 0.0}};
+  const MatrixXd rollers{{1.0, 1.0, 1.0, 1.0}, {-1.0, 1.0, 1.0, -1.0}, {0.0, 0.0, 0.0, 0.0}};
+  for (int i = 0; i < 4; ++i) {
+    builder.AddLink({.name = std::to_string(i),
+                     .parent = "chassis",
+                     .joint = axode::Joint::Revolute(Vector3d::UnitY()),
+                     .placement = axode::Pose<double>(Eigen::Translation3d(centers.col(i))),
+                     .inertia = disk});
+  }
+  const axode::RobotModel vehicle = builder.Build();
+  std::vector<axode::FrameMotion<1>> wheels;
+  for (int i = 0; i < 4; ++i) wheels.emplace_back(vehicle, std::to_string(i));
+  const axode::Frame& chassis = vehicle.FindFrame("chassis");
+
+  // From the formulas of textbooks: the rates of the wheels for a motion of the chassis along its
+  // own axes, and the equation of motion of the chassis
+  const Vector3d motion_of_chassis(0.6, -0.35, 0.5);
+  MatrixXd rates(4, 3);
+  for (int i = 0; i < 4; ++i) {
+    const double sign = rollers(1, i);
+    rates.row(i) << 1.0, sign, sign * centers(0, i) - centers(1, i);
+  }
+  rates /= radius;
+  const Eigen::Matrix3d turn = Eigen::AngleAxisd(0.9, Vector3d::UnitZ()).toRotationMatrix();
+  const Vector3d inertia(24.0, 24.0, 0.8 + 4.0 * (0.0025 + 0.3 * 0.3 + 0.25 * 0.25));
+  const VectorXd torques{{0.3, -0.7, 1.1, 0.4}};
+  MatrixXd mass = 0.005 * rates.transpose() * rates;
+  mass.diagonal() += inertia;
+  const Vector3d centrifugal = 24.0 * Vector3d(0.0, 0.0, 0.5).cross(Vector3d(0.6, -0.35, 0.0));
+  const Vector3d rate_of_motion = mass.llt().solve(rates.transpose() * torques - centrifugal);
+  const Vector3d expected =
+      turn * (rate_of_motion + Vector3d(0.0, 0.0, 0.5).cross(Vector3d(0.6, -0.35, 0.0)));
+
+  VectorXd q(7);
+  q << 0.4, -0.3, 0.9, 0.1, 0.2, 0.3, 0.4;
+  VectorXd v(7);
+  v << turn * motion_of_chassis, rates * motion_of_chassis;
+  axode::Kinematics<1> kinematics(vehicle);
+  kinematics.Update(q, v);
+  axode::LinearConstraints<1> rolling(3, 7);
+  overdot::MatrixX<1> jacobian(4, 7);
+  for (int i = 0; i < 4; ++i) {
+    axode::FrameMotion<1>& wheel = wheels[static_cast<std::size_t>(i)];
+    const Vector3d axis_of_roller = rollers.col(i);
+    // begin mecanum
+    // In every cycle, for the wheel i. The axis of the roller at the ground is given in the chassis
+    wheel.Update(kinematics);
+    rolling.Clear();
+    Check(RollWheel(wheel, Vector3d::UnitY(), radius, rolling));
+    const Eigen::Vector3<overdot::Number<1>> roller =
+        kinematics.PoseOf(chassis).linear() * overdot::Constant(axis_of_roller);
+    jacobian.row(i).noalias() = roller.transpose() * rolling.matrix();
+    // end
+  }
+  EXPECT_LT((Value(jacobian) * v).norm(), 1e-13);
+  axode::DynamicMatrices dynamics(vehicle);
+  dynamics.Update(kinematics);
+  VectorXd generalized_forces = VectorXd::Zero(7);
+  generalized_forces.tail(4) = torques;
+  axode::ConstrainedMotion motion(4, 7);
+  motion.Update(dynamics.equation_of_motion(), v, generalized_forces, jacobian);
+  EXPECT_TRUE(IsNear(motion.acceleration().head<3>(), expected, 1e-12));
 }
 
 // A frequent question, for example https://robotics.stackexchange.com/questions/43
