@@ -374,8 +374,28 @@ TEST(InverseKinematicsTest, JointVelocities) {
   const VectorXd v = hand.jacobian.completeOrthogonalDecomposition().solve(velocity);
   // end
   EXPECT_TRUE(IsNear(hand.jacobian * v, velocity, 1e-13));
-  const MatrixXd free = Eigen::FullPivLU<MatrixXd>(hand.jacobian).kernel();
-  EXPECT_LT((free.transpose() * v).norm(), 1e-13);  // the smallest ones
+  EXPECT_NEAR(ElbowMotion(model, q).dot(v), 0.0, 1e-13);  // the smallest ones
+}
+
+TEST(InverseKinematicsTest, JointVelocitiesOfARedundantArm) {
+  const auto [model, q, preferred, a] = Arm();
+  axode::Kinematics<0> kinematics(model);
+  axode::FrameMotion<0> hand(model, "hand");
+  axode::FrameMotion<0> elbow(model, "link4");
+  kinematics.Update(q);
+  hand.Update(kinematics);
+  elbow.Update(kinematics);
+  for (const double speed : {0.0, 1.0}) {
+    const axode::Vector6<double> velocity{{0.1 * speed, 0.0, -0.05 * speed, 0.0, 0.2 * speed, 0.0}};
+    // begin preferred_velocities
+    const auto solver = hand.jacobian.completeOrthogonalDecomposition();
+    const VectorXd v = preferred + solver.solve(velocity - hand.jacobian * preferred);
+    // end
+    EXPECT_TRUE(IsNear(hand.jacobian * v, velocity, 1e-13));
+    // No other velocity with the same motion of the hand is closer to the preferred one
+    EXPECT_NEAR(ElbowMotion(model, q).dot(v - preferred), 0.0, 1e-13);
+    EXPECT_GT((elbow.jacobian.topRows<3>() * v).norm(), 0.01);  // also while the hand is at rest
+  }
 }
 
 /// Lets an arm with a spring at its hand carry a load of one kilogram. Returns how far the hand

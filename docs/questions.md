@@ -634,8 +634,17 @@ Axode formulates the problem, see [`control`](overview.md#control), and
 const VectorXd v = hand.jacobian.completeOrthogonalDecomposition().solve(velocity);
 ```
 
-If there are several, these are the smallest ones. Close to a singular configuration, they become huge.
-The damping in the inverse kinematics above avoids that.
+If there are several, these are the smallest ones. An arm with more joints than necessary can use its
+freedom, for example to stay away from its limits with `preferred = middle - q`:
+
+```cpp
+const auto solver = hand.jacobian.completeOrthogonalDecomposition();
+const VectorXd v = preferred + solver.solve(velocity - hand.jacobian * preferred);
+```
+
+These are the velocities closest to `preferred` that move the hand as wanted. If `velocity` is zero, the
+hand stands still, and only the elbow moves. Close to a singular configuration, velocities become huge. The
+damping in the inverse kinematics above avoids that.
 
 ## Torques and forces
 
