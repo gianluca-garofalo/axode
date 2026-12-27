@@ -24,6 +24,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 
@@ -153,43 +154,64 @@ TEST(PosesTest, Acceleration) {
   EXPECT_TRUE(IsNear(acceleration, RateAtZero(velocity), 1e-9));
 }
 
+/// The rotation of a URDF file with these angles.
+Matrix3d FromRollPitchYaw(const Vector3d& angles) {
+  const auto turn = [](double angle, const Vector3d& axis) {
+    return Eigen::AngleAxisd(angle, axis).toRotationMatrix();
+  };
+  return turn(angles[2], Vector3d::UnitZ()) * turn(angles[1], Vector3d::UnitY()) *
+         turn(angles[0], Vector3d::UnitX());
+}
+
+// At a pitch of 90 degrees, other formulas return the angles of another rotation:
+// https://stackoverflow.com/questions/12048046/quaternions-euler-angles-rotation-matrix-trouble-glm
 TEST(PosesTest, RollPitchAndYaw) {
-  const double roll = 0.3;
-  const double pitch = -0.7;
-  const double yaw = 1.9;
-  // begin euler_angles
-  const Eigen::Matrix3d rotation =
-      (Eigen::AngleAxisd(yaw, Vector3d::UnitZ()) * Eigen::AngleAxisd(pitch, Vector3d::UnitY()) *
-       Eigen::AngleAxisd(roll, Vector3d::UnitX()))
-          .toRotationMatrix();
-  // The angles that belong to a rotation
-  const Vector3d roll_pitch_yaw(
-      std::atan2(rotation(2, 1), rotation(2, 2)),
-      std::atan2(-rotation(2, 0), std::hypot(rotation(0, 0), rotation(1, 0))),
-      std::atan2(rotation(1, 0), rotation(0, 0)));
-  // end
-  EXPECT_TRUE(IsNear(roll_pitch_yaw, Vector3d(roll, pitch, yaw), 1e-14));
+  constexpr double kPi = std::numbers::pi;
+  for (const Vector3d& angles : {Vector3d(0.3, -0.7, 1.9), Vector3d(-3.0, 1.5, -2.0),
+                                 Vector3d(0.3, 0.5 * kPi, 1.9), Vector3d(2.0, -0.5 * kPi, 0.4)}) {
+    const double roll = angles[0];
+    const double pitch = angles[1];
+    const double yaw = angles[2];
+    // begin euler_angles
+    const Eigen::Matrix3d rotation = axode::Exp(Vector3d(0.0, 0.0, yaw)) *
+                                     axode::Exp(Vector3d(0.0, pitch, 0.0)) *
+                                     axode::Exp(Vector3d(roll, 0.0, 0.0));
+    // The angles that belong to a rotation
+    const double z = std::atan2(rotation(1, 0), rotation(0, 0));
+    const Eigen::Matrix3d without_yaw = axode::Exp(Vector3d(0.0, 0.0, -z)) * rotation;
+    const double y = std::atan2(-without_yaw(2, 0), without_yaw(0, 0));
+    const double x = std::atan2(-without_yaw(1, 2), without_yaw(1, 1));
+    const Vector3d roll_pitch_yaw(x, y, z);
+    // end
+    EXPECT_TRUE(IsNear(rotation, FromRollPitchYaw(angles), 1e-14));
+    // At a pitch of 90 degrees, the angles are other ones, but have to belong to the same rotation
+    EXPECT_TRUE(IsNear(FromRollPitchYaw(roll_pitch_yaw), rotation, 1e-14)) << angles;
+    if (std::abs(pitch) < 1.55) {
+      EXPECT_TRUE(IsNear(roll_pitch_yaw, angles, 1e-13));
+    }
+  }
   const axode::RobotModel model = axode::ParseUrdf(
       R"(<robot name="r"> <link name="a"/> <link name="b"/> <joint name="j" type="fixed">
            <parent link="a"/> <child link="b"/> <origin rpy="0.3 -0.7 1.9"/> </joint> </robot>)");
   const axode::Kinematics<0> kinematics(model);
-  EXPECT_TRUE(IsNear(kinematics.PoseOf(model.FindFrame("b")).linear(), rotation, 1e-14));
+  EXPECT_TRUE(IsNear(kinematics.PoseOf(model.FindFrame("b")).linear(),
+                     FromRollPitchYaw({0.3, -0.7, 1.9}), 1e-14));
+}
 
+TEST(PosesTest, RatesOfRollPitchAndYaw) {
+  const double roll = 0.3;
+  const double pitch = -0.7;
+  const double yaw = 1.9;
   const Vector3d rates(0.4, -0.2, 0.7);  // of yaw, pitch and roll
   // begin euler_rates
   const Vector3d angular_velocity =
       axode::EulerRateMatrix(Vector3d(yaw, pitch, roll), 2, 1, 0) * rates;
   // end
-  const auto rotation_at = [&](double t) {
-    const auto turn = [](double angle, const Vector3d& axis) {
-      return Eigen::AngleAxisd(angle, axis).toRotationMatrix();
-    };
-    return Matrix3d(turn(yaw + t * rates[0], Vector3d::UnitZ()) *
-                    turn(pitch + t * rates[1], Vector3d::UnitY()) *
-                    turn(roll + t * rates[2], Vector3d::UnitX()));
+  const auto rotation = [&](double t) {
+    return FromRollPitchYaw({roll + t * rates[2], pitch + t * rates[1], yaw + t * rates[0]});
   };
-  EXPECT_TRUE(
-      IsNear(axode::Skew(angular_velocity), RateAtZero(rotation_at) * rotation.transpose(), 1e-10));
+  EXPECT_TRUE(IsNear(axode::Skew(angular_velocity),
+                     RateAtZero(rotation) * rotation(0.0).transpose(), 1e-10));
 }
 
 TEST(PosesTest, PartialDerivativesOfTheJacobian) {

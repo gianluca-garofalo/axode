@@ -341,20 +341,24 @@ As in a URDF file, `rpy` means that the frame turns about the fixed x axis first
 about z:
 
 ```cpp
-const Eigen::Matrix3d rotation =
-    (Eigen::AngleAxisd(yaw, Vector3d::UnitZ()) * Eigen::AngleAxisd(pitch, Vector3d::UnitY()) *
-     Eigen::AngleAxisd(roll, Vector3d::UnitX()))
-        .toRotationMatrix();
+const Eigen::Matrix3d rotation = axode::Exp(Vector3d(0.0, 0.0, yaw)) *
+                                 axode::Exp(Vector3d(0.0, pitch, 0.0)) *
+                                 axode::Exp(Vector3d(roll, 0.0, 0.0));
 // The angles that belong to a rotation
-const Vector3d roll_pitch_yaw(
-    std::atan2(rotation(2, 1), rotation(2, 2)),
-    std::atan2(-rotation(2, 0), std::hypot(rotation(0, 0), rotation(1, 0))),
-    std::atan2(rotation(1, 0), rotation(0, 0)));
+const double z = std::atan2(rotation(1, 0), rotation(0, 0));
+const Eigen::Matrix3d without_yaw = axode::Exp(Vector3d(0.0, 0.0, -z)) * rotation;
+const double y = std::atan2(-without_yaw(2, 0), without_yaw(0, 0));
+const double x = std::atan2(-without_yaw(1, 2), without_yaw(1, 1));
+const Vector3d roll_pitch_yaw(x, y, z);
 ```
+
+This is also right at a pitch of 90°, in contrast to the usual formula for the roll,
+`atan2(rotation(2, 1), rotation(2, 2))`: both entries are zero there, so the angles would belong to another
+orientation.
 
 Eigen's `rotation.eulerAngles(2, 1, 0)` returns yaw, pitch and roll, but its first angle is never
 negative. For a yaw of -0.1, it gives other angles for the same rotation: 3.04 for yaw, and about half a
-turn for pitch and roll.
+turn for pitch and roll. Eigen 5 also has `canonicalEulerAngles`, which returns the usual ones.
 
 The rates of these angles are not the angular velocity. This is how it depends on them:
 
