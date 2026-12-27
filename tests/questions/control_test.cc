@@ -21,6 +21,7 @@
 #include <axode/robot/model_operations.h>
 #include <axode/robot/robot_builder.h>
 #include <axode/robot/robot_model.h>
+#include <axode/spatial/interpolate.h>
 #include <axode/spatial/pose.h>
 #include <axode/spatial/rotation.h>
 #include <axode/spatial/types.h>
@@ -479,6 +480,46 @@ TEST(InverseKinematicsTest, JointVelocitiesOfARedundantArm) {
     EXPECT_NEAR(ElbowMotion(model, q).dot(v - preferred), 0.0, 1e-13);
     EXPECT_GT((elbow.jacobian.topRows<3>() * v).norm(), 0.01);  // also while the hand is at rest
   }
+}
+
+TEST(InverseKinematicsTest, StraightLine) {
+  using overdot::Constant;
+  auto [model, q, unused_v, a] = Arm();
+  axode::Kinematics<0> kinematics(model);
+  axode::FrameMotion<0> hand(model, "hand");
+  axode::TrackingTask<0> task(6, model.nv());
+  const axode::Pose<double> start = PoseOfHand(model, q);
+  axode::Pose<double> end = start * Eigen::AngleAxisd(0.8, Vector3d(1.0, 2.0, -1.0).normalized());
+  const Vector3d way(-0.1, 0.25, -0.1);
+  end.translation() += way;
+  constexpr int kNumSteps = 200;
+  constexpr double time_step = 2.0 / kNumSteps;
+  for (int i = 0; i < kNumSteps; ++i) {
+    const double time = i * time_step;
+    kinematics.Update(q);
+    hand.Update(kinematics);
+    const Vector3d position = hand.pose.translation() - start.translation();
+    EXPECT_LT(position.cross(way.normalized()).norm(), 3e-4);
+    // begin straight_line
+    const auto s = overdot::Time<1>(time) / 2.0;
+    const auto progress = s * s * s * (10.0 - 15.0 * s + 6.0 * s * s);  // from 0 to 1
+    auto goal = axode::Interpolate(start, end, progress);
+    goal.translation() = Constant(start.translation()) +
+                         progress * Constant(end.translation() - start.translation());
+    task.Clear();
+    TrackPose(hand, goal, task);
+    // The velocity of the goal, and a correction of the error
+    const VectorXd v = task.jacobian().completeOrthogonalDecomposition().solve(
+        task.reference_velocity() - 5.0 * task.error());
+    model.Integrate(q, v, time_step, q);
+    // end
+    if (i == 0) {
+      EXPECT_LT(v.norm(), 1e-13);  // at rest
+    }
+  }
+  const axode::Pose<double> difference = end.inverse() * PoseOfHand(model, q);
+  EXPECT_LT(difference.translation().norm(), 3e-4);
+  EXPECT_LT(Eigen::AngleAxisd(difference.linear()).angle(), 1e-3);
 }
 
 TEST(InverseKinematicsTest, SingularConfiguration) {

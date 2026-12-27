@@ -760,6 +760,28 @@ These are the velocities closest to `preferred` that move the hand as wanted. If
 hand stands still, and only the elbow moves. Close to a singular configuration, velocities become huge. The
 damping in the inverse kinematics above avoids that.
 
+### How do I move the hand along a straight line?
+
+If the joints simply turn to their last positions, the hand takes a curve. Let it follow a pose that moves
+along the line instead, here within two seconds and from rest to rest:
+
+```cpp
+const auto s = overdot::Time<1>(time) / 2.0;
+const auto progress = s * s * s * (10.0 - 15.0 * s + 6.0 * s * s);  // from 0 to 1
+auto goal = axode::Interpolate(start, end, progress);
+goal.translation() = Constant(start.translation()) +
+                     progress * Constant(end.translation() - start.translation());
+task.Clear();
+TrackPose(hand, goal, task);
+// The velocity of the goal, and a correction of the error
+const VectorXd v = task.jacobian().completeOrthogonalDecomposition().solve(
+    task.reference_velocity() - 5.0 * task.error());
+model.Integrate(q, v, time_step, q);
+```
+
+`Interpolate` alone moves the hand along a screw. If one joint suddenly has to turn very quickly, the line
+comes close to a singular configuration. Move slowly there, or choose another line.
+
 ### How do I recognize a singular configuration?
 
 In such a configuration, the hand cannot move in every direction, for example because the arm is stretched
