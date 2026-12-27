@@ -57,17 +57,24 @@ def test_rounded_rotation():
     np.testing.assert_allclose(pose[:3, :3], ROTATION, atol=2e-3)
 
 
-# A sign that was wrong in the wanted orientation: https://robotics.stackexchange.com/questions/24480.
+# The axes of three markers formed a left-handed frame, a sign was wrong, and a quaternion was zero:
+# https://stackoverflow.com/questions/46762898
+# https://robotics.stackexchange.com/questions/24480
+# https://stackoverflow.com/questions/41156626
 # Others return an angle without any notice: https://github.com/scipy/scipy/issues/17324
-@pytest.mark.parametrize("name", ["log", "quaternion_from_rotation", "rotation_error"])
-def test_mirrored_frames_are_no_rotations(name):
-    exchanged = ROTATION[:, [1, 0, 2]]
-    for matrix in (ROTATION * [1, 1, -1], exchanged, np.zeros((3, 3)), np.full((3, 3), np.nan)):
-        for argument in (matrix, overdot.constant(matrix)):
-            with pytest.raises(ValueError, match="right-handed"):
-                getattr(axode, name)(argument)
-    with pytest.raises(ValueError, match="right-handed"):
+def test_what_is_no_rotation():
+    mirrored, exchanged = ROTATION * [1, 1, -1], ROTATION[:, [1, 0, 2]]
+    matrices = [mirrored, exchanged, 2 * ROTATION, np.zeros((3, 3)), np.nan * ROTATION]
+    for function in [axode.log, axode.quaternion_from_rotation, axode.rotation_error]:
+        for matrix in matrices:
+            for argument in (matrix, overdot.constant(matrix)):
+                with pytest.raises(ValueError, match="no rotation"):
+                    function(argument)
+    with pytest.raises(ValueError, match="no rotation"):
         axode.log(POSE * [1, -1, 1, 1])
+    for q in [[1, 1, 0, 0], [0, 0, 0, 0], [np.nan, 0, 0, 1]]:
+        with pytest.raises(ValueError, match="length of the quaternion has to be 1"):
+            axode.rotation_from_quaternion(q)
 
 
 # One number that was typed wrongly: https://robotics.stackexchange.com/questions/12103

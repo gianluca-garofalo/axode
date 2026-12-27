@@ -15,9 +15,12 @@
 #include <Eigen/Geometry>
 #include <nanobind/nanobind.h>
 
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <string>
+#include <type_traits>
 #include <vector>
 
 namespace axode::python {
@@ -41,6 +44,29 @@ auto ForPython(F f) {
   };
 }
 
+/// Raises an error if a matrix is far from any rotation. A few digits are enough, because `log` and
+/// `quaternion_from_rotation` are used to repair a rounded matrix.
+void RequireRotation(const Matrix3d& matrix) {
+  if (matrix.allFinite() && matrix.isUnitary(0.1) && matrix.determinant() > 0.0) return;
+  throw nb::value_error(
+      "the matrix is no rotation: its columns have to be orthogonal unit vectors that form a "
+      "right-handed frame");
+}
+
+/// Like `ForPython`, for functions of a rotation matrix or a pose that they check.
+template <typename T, typename F>
+auto ForRotation(F f) {
+  return [f](const AnyArray& x) -> AnyResult {
+    const T value = FromPython<T, 0>(x, "x");
+    if constexpr (std::is_same_v<T, Isometry3d>) {
+      RequireRotation(value.linear());
+    } else {
+      RequireRotation(value);
+    }
+    return ForPython<T>(f)(x);
+  };
+}
+
 /// Quaternions are vectors in Python, with the scalar part first.
 template <typename Scalar>
 Eigen::Quaternion<Scalar> ToQuaternion(const Eigen::Vector4<Scalar>& x) {
@@ -49,17 +75,6 @@ Eigen::Quaternion<Scalar> ToQuaternion(const Eigen::Vector4<Scalar>& x) {
 template <typename Scalar>
 Eigen::Vector4<Scalar> FromQuaternion(const Eigen::Quaternion<Scalar>& q) {
   return {q.w(), q.x(), q.y(), q.z()};
-}
-
-/// Raises an error if a matrix is mirrored, because the formulas for rotations would return
-/// something without any notice. Lost digits are no reason, since `Log` helps to repair them.
-template <typename Matrix>
-void RequireRightHanded(const Matrix& rotation) {
-  if (!(rotation.determinant() > 0.0)) {  // also if an entry is NaN
-    throw nb::value_error(
-        "the matrix is no rotation: its columns have to form a right-handed frame, but its "
-        "determinant is not positive");
-  }
 }
 
 void AddRotations(nb::module_& m) {
@@ -104,12 +119,23 @@ void AddRotations(nb::module_& m) {
       "The rotation is the product of three rotations by ``angles`` about the axes ``a0``, ``a1`` "
       "and ``a2``, where 0 stands for x, 1 for y and 2 for z. The matrix is singular if the first "
       "and the third axis coincide, which is known as gimbal lock.");
-  m.def("rotation_from_quaternion",
-        ForPython<Vector4d>([](const auto& q) { return ToQuaternion(q).toRotationMatrix(); }),
-        "q"_a, "Rotation matrix of the unit quaternion ``[w, x, y, z]``.");
-  m.def("quaternion_from_rotation", ForPython<Matrix3d>([](const auto& rotation) {
+  m.def(
+      "rotation_from_quaternion",
+      [](const AnyArray& x) -> AnyResult {
+        const double length = FromPython<Vector4d, 0>(x, "q").norm();
+        if (!(std::abs(length - 1.0) < 0.1)) {  // also if it is NaN
+          const std::string message =
+              "the length of the quaternion has to be 1, but it is " + std::to_string(length);
+          throw nb::value_error(message.c_str());
+        }
+        return ForPython<Vector4d>(
+            [](const auto& q) { return ToQuaternion(q).toRotationMatrix(); })(x);
+      },
+      "q"_a,
+      "Rotation matrix of the unit quaternion ``[w, x, y, z]``. Those of SciPy and ROS end with "
+      "``w``.");
+  m.def("quaternion_from_rotation", ForRotation<Matrix3d>([](const auto& rotation) {
           using Scalar = typename std::decay_t<decltype(rotation)>::Scalar;
-          RequireRightHanded(rotation);
           return FromQuaternion(Eigen::Quaternion<Scalar>(rotation));
         }),
         "rotation"_a, "Unit quaternion ``[w, x, y, z]`` of a rotation matrix.");
@@ -182,16 +208,9 @@ void AddPoses(nb::module_& m) {
   m.def(
       "log",
       [](const AnyArray& x) -> AnyResult {
-        if (nb::len(x.object) == 4) {
-          return ForPython<Isometry3d>([](const auto& pose) {
-            RequireRightHanded(pose.linear());
-            return Log(pose);
-          })(x);
-        }
-        return ForPython<Matrix3d>([](const auto& rotation) {
-          RequireRightHanded(rotation);
-          return Log(rotation);
-        })(x);
+        const auto log = [](const auto& y) { return Log(y); };
+        return nb::len(x.object) == 4 ? ForRotation<Isometry3d>(log)(x)
+                                      : ForRotation<Matrix3d>(log)(x);
       },
       "x"_a,
       "The inverse of ``exp``: the rotation vector of a rotation matrix, or the twist of a pose, "
@@ -271,10 +290,8 @@ void AddPoses(nb::module_& m) {
         "\n"
         "If the twist is uncertain, its covariance ``C`` in b becomes ``A @ C @ A.T`` in a, for "
         "``A = adjoint(H)``.");
-  m.def("rotation_error", ForPython<Matrix3d>([](const auto& rotation) {
-          RequireRightHanded(rotation);
-          return RotationError(rotation);
-        }),
+  m.def("rotation_error",
+        ForRotation<Matrix3d>([](const auto& rotation) { return RotationError(rotation); }),
         "rotation"_a,
         "Deviation of a rotation from the identity: ``2 * sin(angle / 2) * axis``.\n"
         "\n"
