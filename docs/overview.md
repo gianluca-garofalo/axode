@@ -165,6 +165,7 @@ cost.AddLeastSquares(goal.matrix(), goal.lower(), weights);
 
 | Quantity | Convention |
 |---|---|
+| Units | radians for angles, and otherwise any that fit together, such as meters, kilograms and seconds. URDF files and the default gravity use these |
 | Twist, wrench | `[v; ω]` and `[f; n]`, the linear part first |
 | Pose | `H_ab` maps the coordinates of points in `b` to those in `a` |
 | Velocity of a frame | `[ṗ; ω]`, with the velocity of its origin, along the axes of the frame of reference |
