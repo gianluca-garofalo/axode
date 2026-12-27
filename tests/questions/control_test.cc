@@ -494,7 +494,7 @@ TEST(InverseKinematicsTest, StraightLine) {
   const Vector3d way(-0.1, 0.25, -0.1);
   end.translation() += way;
   constexpr int kNumSteps = 200;
-  constexpr double time_step = 2.0 / kNumSteps;
+  const double time_step = 2.0 / kNumSteps;
   for (int i = 0; i < kNumSteps; ++i) {
     const double time = i * time_step;
     kinematics.Update(q);
@@ -666,7 +666,7 @@ TEST(ControlTest, LargestDamping) {
   const auto velocity_after_two_seconds = [&](double damping, std::size_t delay) {
     std::deque<VectorXd> v(delay + 1, VectorXd::Ones(7));  // of the last cycles, the newest first
     for (int i = 0; i < 2000; ++i) {
-      v.push_front(v.front() - 1e-3 * damping * mass_matrix.llt().solve(v.back()));
+      v.emplace_front(v.front() - 1e-3 * damping * mass_matrix.llt().solve(v.back()));
       v.pop_back();
     }
     return v.front().norm();

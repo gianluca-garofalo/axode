@@ -228,7 +228,7 @@ TEST(DynamicsTest, Drone) {
   Eigen::Vector4d thrusts(2.0, 3.0, 1.0, 4.0);
   std::mt19937 generator(3);
   VectorXd q = model.RandomConfiguration(generator);
-  VectorXd v = VectorXd::Random(model.nv());
+  const VectorXd v = VectorXd::Random(model.nv());
   axode::Kinematics<1> kinematics(model);
   kinematics.Update(q, v);
   axode::ForwardDynamics forward_dynamics(model);

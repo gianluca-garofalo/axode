@@ -31,7 +31,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -95,9 +94,9 @@ TEST_F(StandingRobotTest, TorquesAndContactForces) {
   // Both feet push near the middle of their soles, although one of them carries far more than the
   // other: https://robotics.stackexchange.com/questions/2062
   for (const Eigen::Index foot : {0, 6}) {
-    const std::optional<Vector3d> center = axode::ZeroMomentPoint(wrenches.segment<6>(foot));
-    ASSERT_TRUE(center);
-    EXPECT_LT(std::abs(center->y()), 0.005);  // the soles are 0.09 m wide
+    const Vector3d center =
+        axode::ZeroMomentPoint(wrenches.segment<6>(foot)).value_or(Vector3d::Ones());
+    EXPECT_LT(std::abs(center.y()), 0.005);  // the soles are 0.09 m wide
     EXPECT_GT(wrenches[foot + 2], 80.0);
   }
   // begin forces_of_torques
