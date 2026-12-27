@@ -69,7 +69,6 @@ Visual Studio, or `-Wa,-mbig-obj` for MinGW-w64. Before version 14.2, GCC for Wi
 | `-DFETCHCONTENT_SOURCE_DIR_OVERDOT=<folder>` | takes Overdot from this folder and downloads nothing |
 | `-DAXODE_INSTALL=ON` | installs Axode together with a project that contains it. If this project adds Overdot by itself, it also needs `-DOVERDOT_INSTALL=ON` |
 
-| `-DAXODE_INSTALL=ON` | installs Axode together with a project that contains it. If this project adds Overdot by itself, it also needs `-DOVERDOT_INSTALL=ON` |
 ## ROS 2
 
 Copy this repository and the one of Overdot into the folder `src` of a workspace. The commands run in
