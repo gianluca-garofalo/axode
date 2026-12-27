@@ -123,7 +123,8 @@ void AddRotations(nb::module_& m) {
       "rotation_from_quaternion",
       [](const AnyArray& x) -> AnyResult {
         const double length = FromPython<Vector4d, 0>(x, "q").norm();
-        if (!(std::abs(length - 1.0) < 0.1)) {  // also if it is NaN
+        // Two digits of each entry are enough. This also finds NaN.
+        if (!(std::abs(length - 1.0) < 0.02)) {
           const std::string message =
               "the length of the quaternion has to be 1, but it is " + std::to_string(length);
           throw nb::value_error(message.c_str());

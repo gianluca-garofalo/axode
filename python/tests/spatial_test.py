@@ -72,9 +72,11 @@ def test_what_is_no_rotation():
                     function(argument)
     with pytest.raises(ValueError, match="no rotation"):
         axode.log(POSE * [1, -1, 1, 1])
-    for q in [[1, 1, 0, 0], [0, 0, 0, 0], [np.nan, 0, 0, 1]]:
+    unnormalized_axis = np.append(np.cos(0.4), np.sin(0.4) * np.array([1, 1, 0]))
+    for q in [[1, 1, 0, 0], [0, 0, 0, 0], [np.nan, 0, 0, 1], unnormalized_axis]:
         with pytest.raises(ValueError, match="length of the quaternion has to be 1"):
             axode.rotation_from_quaternion(q)
+    axode.rotation_from_quaternion([0.71, 0, 0.71, 0])  # rounded
 
 
 # One number that was typed wrongly: https://robotics.stackexchange.com/questions/12103
