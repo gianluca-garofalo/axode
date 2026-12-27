@@ -67,7 +67,8 @@ if $K$ is the same for all directions of the position and for all axes of the ro
 ```
 
 The directions no longer influence each other if all matrices are diagonal. In return, the law relies
-more on the model.
+more on the model. If a sensor measures the force $F_s$ of the environment on the task, the additional torques
+$J^T (\Lambda \Lambda_d^{-1} - 1)\,F_s$ turn the right-hand side into $F_s$.
 
 **The motions that a task does not see** need torques of their own, for example against gravity. Both
 control laws add the part of any torques $\tau_0$ that has no effect on the task (the last argument of

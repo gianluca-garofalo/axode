@@ -209,6 +209,14 @@ class PdPlus {
 /// each other. In return, the law is more sensitive to errors of the model than `PdPlus`, whose
 /// arguments it shares.
 ///
+/// Without a sensor, an external force `f` on the task counts as `Λ_d Λ⁻¹ f`. If a sensor measures
+/// it, these torques turn the right-hand side into `f` itself:
+///
+/// @code
+/// const MatrixXd& inertia = task_dynamics.inertia();
+/// torques = control.torques() + jacobian.transpose() * (inertia * desired.llt().solve(f) - f);
+/// @endcode
+///
 /// Only the sum `C v + g` of the equation of motion matters here. If a library provides nothing but
 /// this sum, make the equation of motion from the plain mass matrix, a zero matrix and the sum.
 ///

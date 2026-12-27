@@ -181,6 +181,29 @@ TEST(FeedbackLinearizationTest, GivesTheSystemThisAcceleration) {
   }
 }
 
+// How a measured force enters: https://robotics.stackexchange.com/questions/20231
+TEST(FeedbackLinearizationTest, CanReactToAMeasuredForceLikeTheDesiredInertia) {
+  const Sizes sizes{7, 3};
+  const EquationOfMotion<> equation = SomeEquation<0>(sizes.system);
+  const TrackingTask<1> task = SomeTask<1>(sizes);
+  const TaskDynamics<> dynamics = DynamicsOf<0>(equation, task);
+  const VectorXd v = SomeVelocity<0>(sizes.system);
+  const MatrixXd k = Stiffness(sizes.task);
+  const MatrixXd d = Damping(sizes.task);
+  const MatrixXd desired_inertia = SomeMassMatrix(0.0, sizes.task, 10);
+  const MatrixXd jacobian = Value(task.jacobian());
+  const VectorXd f = SomeMatrix(0.0, sizes.task, 1, 12);  // of the environment on the task
+  FeedbackLinearization control(sizes.task, sizes.system);
+  control.Update(dynamics, task, v, desired_inertia, k, d, NoOthers(sizes.system));
+  const VectorXd torques =
+      control.torques() +
+      jacobian.transpose() * (dynamics.inertia() * desired_inertia.llt().solve(f) - f);
+  const VectorXd acceleration =
+      RelativeAcceleration(equation, task, v, torques + jacobian.transpose() * f);
+  const VectorXd w = jacobian * v - Value(task.reference_velocity());
+  EXPECT_TRUE(IsNear(desired_inertia * acceleration + d * w + k * Value(task.error()), f, 1e-9));
+}
+
 TEST(FeedbackLinearizationTest, OnlyNeedsTheSumOfCoriolisAndGravityTorques) {
   const Sizes sizes{7, 3};
   const EquationOfMotion<> equation = SomeEquation<0>(sizes.system);

@@ -117,7 +117,13 @@ Args:
 It cancels the dynamics of the task and replaces them by a linear system with a desired inertia. This
 one can be diagonal, for example, so that the rows of the task do not influence each other. In
 return, the law is more sensitive to errors of the model than ``PdPlus``, whose arguments it
-shares.)")
+shares.
+
+Without a sensor, an external force ``f`` on the task counts as ``desired @ inv(inertia) @ f``. If a
+sensor measures it, these torques make it count as ``f`` itself::
+
+    inertia = task_dynamics.inertia
+    torques = control.torques + jacobian.T @ (inertia @ np.linalg.solve(desired, f) - f))")
       .def(
           "__init__",
           [](AnyFeedbackLinearization* self, std::uint32_t rows, std::uint32_t nv, int order) {
