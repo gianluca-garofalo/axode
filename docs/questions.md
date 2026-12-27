@@ -1118,7 +1118,7 @@ These are the most frequent reasons, in the order in which to check them:
    come first.
 4. The other model contains the inertia of the motors (`armature` in MuJoCo and Pinocchio), or damping and
    friction from the file.
-5. Gravity is different, or zero.
+5. Gravity is different, or zero. Drake gives the torques of gravity with the opposite sign.
 6. Only the Coriolis matrix is different. There are many of them, but the product `C v` has to be the same.
 
 ### What does Axode leave to others?
