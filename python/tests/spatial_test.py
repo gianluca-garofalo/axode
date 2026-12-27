@@ -65,17 +65,20 @@ def test_rounded_rotation():
 def test_what_is_no_rotation():
     mirrored, exchanged = ROTATION * [1, 1, -1], ROTATION[:, [1, 0, 2]]
     matrices = [mirrored, exchanged, 2 * ROTATION, np.zeros((3, 3)), np.nan * ROTATION]
-    for function in [axode.log, axode.quaternion_from_rotation, axode.rotation_error]:
-        for matrix in matrices:
-            for argument in (matrix, overdot.constant(matrix)):
-                with pytest.raises(ValueError, match="no rotation"):
-                    function(argument)
+    for matrix in matrices + [overdot.constant(m) for m in matrices]:
+        for function in [axode.log, axode.quaternion_from_rotation, axode.rotation_error]:
+            with pytest.raises(ValueError, match="no rotation"):
+                function(matrix)
+        with pytest.raises(ValueError, match="no rotation"):
+            axode.angular_velocity(matrix, np.zeros((3, 3)))
     with pytest.raises(ValueError, match="no rotation"):
         axode.log(POSE * [1, -1, 1, 1])
     unnormalized_axis = np.append(np.cos(0.4), np.sin(0.4) * np.array([1, 1, 0]))
     for q in [[1, 1, 0, 0], [0, 0, 0, 0], [np.nan, 0, 0, 1], unnormalized_axis]:
         with pytest.raises(ValueError, match="length of the quaternion has to be 1"):
             axode.rotation_from_quaternion(q)
+        with pytest.raises(ValueError, match="length of the quaternion has to be 1"):
+            axode.angular_velocity(q, np.zeros(4))
     axode.rotation_from_quaternion([0.71, 0, 0.71, 0])  # rounded
 
 

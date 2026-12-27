@@ -77,15 +77,26 @@ Eigen::Vector4<Scalar> FromQuaternion(const Eigen::Quaternion<Scalar>& q) {
   return {q.w(), q.x(), q.y(), q.z()};
 }
 
+/// Raises an error if the length of a quaternion is far from 1. Two digits of each entry are enough.
+void RequireUnitQuaternion(const AnyArray& x) {
+  const double length = FromPython<Vector4d, 0>(x, "q").norm();
+  if (std::abs(length - 1.0) < 0.02) return;  // not if it is NaN
+  const std::string message =
+      "the length of the quaternion has to be 1, but it is " + std::to_string(length);
+  throw nb::value_error(message.c_str());
+}
+
 void AddRotations(nb::module_& m) {
   m.def(
       "angular_velocity",
       [](const AnyArray& rotation, const AnyArray& rate) -> AnyResult {
         if (nb::len(rotation.object) == 4) {
+          RequireUnitQuaternion(rotation);
           return ForPython<Vector4d, Vector4d>([](const auto& q, const auto& q_rate) {
             return AngularVelocity(ToQuaternion(q), ToQuaternion(q_rate));
           })(rotation, rate);
         }
+        RequireRotation(FromPython<Matrix3d, 0>(rotation, "rotation"));
         return ForPython<Matrix3d, Matrix3d>([](const auto& r, const auto& r_rate) {
           return AngularVelocity(r, r_rate);
         })(rotation, rate);
@@ -122,13 +133,7 @@ void AddRotations(nb::module_& m) {
   m.def(
       "rotation_from_quaternion",
       [](const AnyArray& x) -> AnyResult {
-        const double length = FromPython<Vector4d, 0>(x, "q").norm();
-        // Two digits of each entry are enough. This also finds NaN.
-        if (!(std::abs(length - 1.0) < 0.02)) {
-          const std::string message =
-              "the length of the quaternion has to be 1, but it is " + std::to_string(length);
-          throw nb::value_error(message.c_str());
-        }
+        RequireUnitQuaternion(x);
         return ForPython<Vector4d>(
             [](const auto& q) { return ToQuaternion(q).toRotationMatrix(); })(x);
       },
