@@ -661,6 +661,53 @@ begin with the values from the CAD program and calculate the smallest change. `w
 makes a model of the result. Because of the noise, it can contain bodies that cannot exist, which
 `Inertia.is_physically_consistent` tells.
 
+### How do I calibrate the geometry of my robot?
+
+The joints of a real robot are not exactly where the drawing has them, and the hand misses its goal by
+millimeters. Measure the pose of the hand in about 40 very different configurations. Then find the errors with
+a second model, which has a free joint at every placement:
+
+```python
+builder = axode.RobotBuilder("corrected")
+for body in model.bodies[1:]:
+    error = "error of " + body.name
+    parent = model.body(body.parent).name
+    builder.add_link(error, parent=parent, joint=axode.Joint.free(), placement=body.placement)
+    builder.add_link(body.name, parent=error, joint=body.joint)
+hand = model.find_frame("hand")
+builder.add_frame("hand", model.body(hand.body).name, hand.offset)
+corrected = builder.build()
+
+kinematics = axode.Kinematics(corrected, order=0)
+motion = axode.FrameMotion(corrected, "hand", order=0)
+task = axode.TrackingTask(6, corrected.nv, order=0)
+joints = [body for body in corrected.bodies if body.joint.nv == 1]
+errors = np.setdiff1d(range(corrected.nv), [body.v_index for body in joints])
+x = corrected.neutral_configuration()
+for _ in range(5):
+    matrices, vectors = [], []
+    for q, pose in samples:
+        x[[body.q_index for body in joints]] = q
+        kinematics.update(x)
+        motion.update(kinematics)
+        task.clear()
+        axode.track_pose(motion, overdot.constant(pose), task)
+        matrices.append(task.jacobian[:, errors])
+        vectors.append(task.error)
+    step = np.zeros(corrected.nv)
+    a, b = np.vstack(matrices), np.concatenate(vectors)
+    step[errors] = -np.linalg.lstsq(a, b, rcond=1e-6)[0]
+    x = corrected.integrate(x, step, 1.0)
+```
+
+This also corrects the zero positions of the joints. If you only measure the position, use `track_point`. The
+result contains the new placements, for example that of `link4`, whose parent is `link3`:
+
+```python
+parent = kinematics.pose_of("link3")
+placement = axode.inverse(parent) @ kinematics.pose_of("error of link4")
+```
+
 ## Contacts and closed chains
 
 ### Which torques and contact forces hold a standing robot?

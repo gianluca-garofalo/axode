@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 import axode
+import overdot
 
 ROBOTS = pathlib.Path(__file__).parents[2] / "examples" / "robots"
 
@@ -155,6 +156,70 @@ def test_load_from_measured_torques():
     # end
     np.testing.assert_allclose(inertia.mass, 2.0, atol=0.02)
     np.testing.assert_allclose(inertia.center_of_mass(), center, atol=1e-3)
+
+
+# https://robotics.stackexchange.com/questions/14714
+def test_calibration():
+    model = axode.load_urdf(ROBOTS / "arm.urdf")
+    rng = np.random.default_rng(0)
+    builder = axode.RobotBuilder("the real arm")
+    for body in model.bodies[1:]:
+        twist = np.concatenate([rng.normal(size=3, scale=2e-3), rng.normal(size=3, scale=5e-3)])
+        placement = body.placement @ axode.exp(twist)
+        parent = model.body(body.parent).name
+        builder.add_link(body.name, parent=parent, joint=body.joint, placement=placement)
+    hand = model.find_frame("hand")
+    builder.add_frame("hand", model.body(hand.body).name, hand.offset)
+    real = axode.Kinematics(builder.build(), order=0)
+
+    def measure(q):
+        real.update(q)
+        return real.pose_of("hand")
+
+    samples = [(q, measure(q)) for q in rng.uniform(-2, 2, size=(40, model.nq))]
+    # begin calibration
+    builder = axode.RobotBuilder("corrected")
+    for body in model.bodies[1:]:
+        error = "error of " + body.name
+        parent = model.body(body.parent).name
+        builder.add_link(error, parent=parent, joint=axode.Joint.free(), placement=body.placement)
+        builder.add_link(body.name, parent=error, joint=body.joint)
+    hand = model.find_frame("hand")
+    builder.add_frame("hand", model.body(hand.body).name, hand.offset)
+    corrected = builder.build()
+
+    kinematics = axode.Kinematics(corrected, order=0)
+    motion = axode.FrameMotion(corrected, "hand", order=0)
+    task = axode.TrackingTask(6, corrected.nv, order=0)
+    joints = [body for body in corrected.bodies if body.joint.nv == 1]
+    errors = np.setdiff1d(range(corrected.nv), [body.v_index for body in joints])
+    x = corrected.neutral_configuration()
+    for _ in range(5):
+        matrices, vectors = [], []
+        for q, pose in samples:
+            x[[body.q_index for body in joints]] = q
+            kinematics.update(x)
+            motion.update(kinematics)
+            task.clear()
+            axode.track_pose(motion, overdot.constant(pose), task)
+            matrices.append(task.jacobian[:, errors])
+            vectors.append(task.error)
+        step = np.zeros(corrected.nv)
+        a, b = np.vstack(matrices), np.concatenate(vectors)
+        step[errors] = -np.linalg.lstsq(a, b, rcond=1e-6)[0]
+        x = corrected.integrate(x, step, 1.0)
+    # end
+    for q in rng.uniform(-2, 2, size=(20, model.nq)):
+        x[[body.q_index for body in joints]] = q
+        kinematics.update(x)
+        np.testing.assert_allclose(kinematics.pose_of("hand"), measure(q), atol=1e-9)
+
+    # begin calibrated_placement
+    parent = kinematics.pose_of("link3")
+    placement = axode.inverse(parent) @ kinematics.pose_of("error of link4")
+    # end
+    drawing = model.body(model.find_frame("link4").body).placement
+    np.testing.assert_allclose(placement, drawing, atol=0.02)
 
 
 def test_distances_of_other_shapes():
