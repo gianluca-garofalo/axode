@@ -51,10 +51,25 @@ def test_impact():
     j, zero = overdot.value(jacobian), np.zeros(ARM.nv)
     equation = axode.EquationOfMotion(mass_matrix, np.zeros_like(mass_matrix), zero)
     impact = axode.ConstrainedMotion(3, ARM.nv)
-    impact.update(equation, zero, zero, jacobian, -j @ V)
+    bounce = np.array([0, 0, 0.8])  # the coefficient of restitution along the normal
+    impact.update(equation, zero, zero, jacobian, -(1 + bounce) * (j @ V))
     after = V + impact.acceleration
-    np.testing.assert_allclose(j @ after, 0, atol=1e-12)
+    np.testing.assert_allclose(j @ after, -bounce * (j @ V), atol=1e-12)
     np.testing.assert_allclose(mass_matrix @ (after - V), j.T @ impact.constraint_force, atol=1e-12)
+
+
+# https://stackoverflow.com/questions/79713589
+def test_joints_with_a_given_motion():
+    joints = [1, 4]
+    given, torques = np.array([2.0, -1.0]), np.linspace(-1, 1, ARM.nv)
+    rows = np.eye(ARM.nv)[joints]
+    motion = axode.ConstrainedMotion(2, ARM.nv)
+    motion.update(make_equation(ARM, Q, V), V, torques, overdot.constant(rows), given)
+    np.testing.assert_allclose(motion.acceleration[joints], given, atol=1e-12)
+    dynamics = axode.InverseDynamics(ARM)
+    dynamics.update(Q, V, motion.acceleration)
+    needed = torques + rows.T @ motion.constraint_force
+    np.testing.assert_allclose(dynamics.torques, needed, atol=1e-12)
 
 
 def test_wheel_on_the_ground():

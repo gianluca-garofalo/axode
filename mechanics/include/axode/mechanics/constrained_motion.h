@@ -43,7 +43,8 @@ namespace axode {
 ///
 /// If a foot touches down, the velocity jumps. For this change instead of the acceleration, and the
 /// impulse instead of the force, give an equation with the mass matrix alone, no velocity, no
-/// torques and the rate `-J v`.
+/// torques and the rate `-J v`. In a direction in which it bounces with the coefficient of
+/// restitution `e`, the rate is `-(1 + e) J v`.
 ///
 /// A wheel or a round foot touches the ground at a point that moves over its surface, so a frame
 /// that is fixed to the wheel gives a wrong rate. Use a frame at its center, and the rows
@@ -52,6 +53,9 @@ namespace axode {
 ///
 /// For a closed chain, `J` is the Jacobian of a `FrameMotion` whose frame and reference are the two
 /// ends that are connected, without the rows of the motions that the connection allows.
+///
+/// If some joints follow a given motion, take their rows of the identity matrix, and their
+/// accelerations as the rate. The force is what this motion needs in addition to `τ`.
 ///
 /// The arguments may know more time derivatives than necessary. All memory is allocated by the
 /// constructor, so `Update` can be used in a real-time loop.
