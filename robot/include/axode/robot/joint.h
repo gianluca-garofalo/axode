@@ -119,6 +119,9 @@ class Joint {
   [[nodiscard]] Vector Integrate(const Eigen::Ref<const Eigen::VectorXd>& q,
                                  const Eigen::Ref<const Eigen::VectorXd>& v) const;
   /// The constant velocity that leads from one configuration to another in one unit of time.
+  ///
+  /// Spherical and free joints turn the shorter way, by at most half a turn. For all others, it is
+  /// the difference of the coordinates.
   [[nodiscard]] Vector Difference(const Eigen::Ref<const Eigen::VectorXd>& from,
                                   const Eigen::Ref<const Eigen::VectorXd>& to) const;
   /// The same configuration with a quaternion of unit length. Throws `std::invalid_argument` if its

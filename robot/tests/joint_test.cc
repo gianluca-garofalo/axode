@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <map>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 
@@ -106,6 +107,18 @@ TEST(JointTest, DifferenceIsTheInverseOfIntegrate) {
     const VectorXd v = SomeVelocity(joint, 2);
     EXPECT_TRUE(IsNear(joint.Difference(q, joint.Integrate(q, v)), v, 1e-14)) << name;
   }
+}
+
+// Users expected the velocity with which they had made the second quaternion:
+// https://stackoverflow.com/questions/64772019
+TEST(JointTest, DifferenceTurnsTheShorterWay) {
+  const Joint ball = Joint::Spherical();
+  const VectorXd q = SomeConfiguration(ball);
+  const Vector3d axis = Vector3d(1.0, 2.0, 3.0).normalized();
+  const VectorXd difference = ball.Difference(q, ball.Integrate(q, 4.0 * axis));
+  EXPECT_TRUE(IsNear(difference, (4.0 - 2.0 * std::numbers::pi) * axis, 1e-14));
+  const Joint hinge = Joint::Revolute(kAxis);  // counts its turns
+  EXPECT_EQ(hinge.Difference(Coordinate(-5.0), Coordinate(5.0)), Coordinate(10.0));
 }
 
 TEST(JointTest, VectorsOfAWrongSizeAreRejected) {

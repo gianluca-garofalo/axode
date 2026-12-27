@@ -160,7 +160,9 @@ The axes of the body turn, so there is another term for an acceleration ``[ddp, 
           },
           "start"_a, "end"_a,
           "The constant velocity that leads from one configuration to another in one unit of "
-          "time.")
+          "time.\n\n"
+          "Spherical and free joints turn the shorter way, by at most half a turn. For all "
+          "others, it is the difference of the coordinates.")
       .def(
           "normalize",
           [](const Joint& self, const VectorXd& q) -> VectorXd { return self.Normalize(q); }, "q"_a,
@@ -523,7 +525,9 @@ in which they were described. A joint that follows another one has no entry of i
           },
           "start"_a, "end"_a,
           "The constant velocity that leads from one configuration to another in one unit of "
-          "time.")
+          "time.\n\n"
+          "Spherical and free joints turn the shorter way, by at most half a turn. For all "
+          "others, it is the difference of the coordinates.")
       .def(
           "normalize",
           [](const RobotModel& self, VectorXd q) {

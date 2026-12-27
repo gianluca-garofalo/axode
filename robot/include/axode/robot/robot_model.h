@@ -325,6 +325,9 @@ class RobotModel {
                  const Eigen::Ref<const Eigen::VectorXd>& v, double duration,
                  Eigen::Ref<Eigen::VectorXd> result) const;
   /// The constant velocity that leads from one configuration to another in one unit of time.
+  ///
+  /// Spherical and free joints turn the shorter way, by at most half a turn. For all others, it is
+  /// the difference of the coordinates.
   void Difference(const Eigen::Ref<const Eigen::VectorXd>& from,
                   const Eigen::Ref<const Eigen::VectorXd>& to,
                   Eigen::Ref<Eigen::VectorXd> result) const;
