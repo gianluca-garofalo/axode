@@ -29,6 +29,9 @@ namespace axode {
 /// Only joints that move one of the two frames, but not the other one, have columns in the Jacobian
 /// that are not zero.
 ///
+/// If two links of the robot touch each other, `Jᵀ [f; n]` contains the wrench on the frame and the
+/// opposite one, at the same point, on the link of the reference.
+///
 /// All memory is allocated by the constructor, so `Update` can be used in a real-time loop.
 template <int kOrder>
 class FrameMotion : public MovingFrame<kOrder> {

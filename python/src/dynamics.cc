@@ -155,6 +155,9 @@ moment ``n``. Both are given along the axes of the world.
 
     torques = motor_torques + axode.external_torques(kinematics, "hand", wrench)
 
+A force at another point, for example at a point of contact, also has the moment ``np.cross(r, f)``,
+where ``r`` leads from the origin of the frame to this point.
+
 The result knows as many time derivatives as the kinematics and the wrench. ``overdot.constant`` is
 the right choice for a wrench that does not change.)");
 }

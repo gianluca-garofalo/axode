@@ -6,8 +6,10 @@
 
 #include <axode/mechanics/types.h>
 #include <axode/robot/external_wrench.h>
+#include <axode/robot/frame_motion.h>
 #include <axode/robot/kinematics.h>
 #include <axode/robot/robot_model.h>
+#include <axode/spatial/pose.h>
 #include <axode/spatial/types.h>
 #include <overdot/matrix.h>
 #include <overdot/number.h>
@@ -30,6 +32,7 @@ using test_support::ExpectEqualDerivatives;
 using test_support::ExpectMessage;
 using test_support::IsNear;
 using test_support::SomeMatrix;
+using test_support::SomePose;
 
 /// The generalized forces of nothing but the wrench.
 template <int kOrder, int kMore, typename Derived>
@@ -82,6 +85,28 @@ TEST(ExternalWrenchTest, IsAddedToTheOtherTorques) {
     EXPECT_EQ(state.head(2), VectorXd::Ones(2));
     const VectorXd added = state.tail(model.nv()).array() - 1.0;
     EXPECT_TRUE(IsNear(added, TorquesOf<0>(kinematics, frame, wrench), 1e-12));
+  }
+}
+
+// With two different points of the links, the forces of a contact did not fit to the motion:
+// https://stackoverflow.com/questions/61763496
+TEST(ExternalWrenchTest, JacobianBetweenTwoLinksContainsBothWrenches) {
+  for (int seed = 0; seed < kNumRobots; ++seed) {
+    const RobotModel model = SomeRobot(seed);
+    const Kinematics<1> kinematics = KinematicsOf<1>(model);
+    const Frame& frame = model.FindFrame("tool");
+    const Frame reference(model.FindBody("3").id, SomePose(0.0));
+    const FrameMotion<1> motion = MotionOf(kinematics, frame, reference);
+    const Vector6<double> wrench = SomeMatrix(0.0, 6, 1, seed);  // along the axes of the reference
+    const VectorXd both = Value(motion.jacobian).transpose() * wrench;
+
+    const Frame same_point(reference.body, reference.offset * Value(motion.pose));
+    Pose<double> axes = Pose<double>::Identity();
+    axes.linear() = Value(kinematics.PoseOf(reference)).linear();
+    const Vector6<double> in_world = MapWrench(axes, wrench);
+    const VectorXd expected =
+        TorquesOf<0>(kinematics, frame, in_world) - TorquesOf<0>(kinematics, same_point, in_world);
+    EXPECT_TRUE(IsNear(both, expected, 1e-12 * (1.0 + in_world.norm())));
   }
 }
 

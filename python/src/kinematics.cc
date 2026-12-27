@@ -134,7 +134,10 @@ It is a ``MovingFrame``, so the tasks and the control laws can use it directly::
     axode.track_pose(hand, desired_pose, task)
 
 Only joints that move one of the two frames, but not the other one, have columns in the Jacobian that
-are not zero.)")
+are not zero.
+
+If two links of the robot touch each other, ``jacobian.T @ [f, n]`` contains the wrench on the frame
+and the opposite one, at the same point, on the link of the reference.)")
       .def(
           "__init__",
           [](AnyFrameMotion* self, const RobotModel& model, const FrameArgument& frame,

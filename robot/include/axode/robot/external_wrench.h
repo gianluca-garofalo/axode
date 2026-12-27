@@ -33,6 +33,9 @@ void AddWrench(const KinematicsView<kOrder>& kinematics, const RobotModel& model
 /// to the last argument. Both are given along the axes of the world. `J` is the Jacobian of
 /// `FrameMotion(model, frame)`, but it is not needed.
 ///
+/// A force at another point, for example at a point of contact, also has the moment `r × f`, where
+/// `r` leads from the origin of the frame to this point.
+///
 /// @code
 /// const axode::Frame& hand = model.FindFrame("hand");
 /// // In every cycle
