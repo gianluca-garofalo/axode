@@ -883,6 +883,24 @@ motion for the velocities `w` of the motors.
 
 ## Control
 
+### How do the joints follow a motion?
+
+`InverseDynamics` gives the torques for the acceleration of this motion, corrected by the errors:
+
+```cpp
+// The positions as a function of time, for example a spline of Knotwise
+const overdot::VectorX<2> goal = path(overdot::Time<2>(t));
+const VectorXd corrected =
+    Derivative<2>(goal) + 20.0 * (Derivative<1>(goal) - v) + 100.0 * (Value(goal) - q);
+inverse_dynamics.Update(q, v, corrected);
+const VectorXd torques = inverse_dynamics.torques();
+```
+
+This is known as computed torque. The factors are `2 w` and `w²`: then the joints do not swing, and 4 % of an
+error is left after `5 / w`, here half a second. `PdPlus`, the control law of the [README](../README.md),
+gives the joints springs with a chosen stiffness in N m/rad instead if `TrackJoints` takes the place of
+`TrackPose`. This is better for a robot that touches something.
+
 ### The hand stays below its goal, or it moves up
 
 If it stays **below** the goal, there is a weight that the model does not know. The controller is a spring,

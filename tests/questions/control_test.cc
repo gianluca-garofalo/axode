@@ -14,6 +14,7 @@
 #include <axode/robot/forward_dynamics.h>
 #include <axode/robot/frame_motion.h>
 #include <axode/robot/inertia.h>
+#include <axode/robot/inverse_dynamics.h>
 #include <axode/robot/kinematics.h>
 #include <axode/robot/model_operations.h>
 #include <axode/robot/robot_builder.h>
@@ -22,7 +23,9 @@
 #include <axode/spatial/rotation.h>
 #include <axode/spatial/types.h>
 #include <axode/urdf/urdf.h>
+#include <overdot/functions.h>
 #include <overdot/matrix.h>
+#include <overdot/number.h>
 #include <overdot/transform.h>
 
 #include <Eigen/Core>
@@ -41,6 +44,7 @@ using Eigen::Matrix3d;
 using Eigen::MatrixXd;
 using Eigen::Vector3d;
 using Eigen::VectorXd;
+using overdot::Derivative;
 using overdot::Value;
 using questions::Arm;
 using test_support::IsNear;
@@ -263,6 +267,38 @@ double HeightAboveGoal(bool model_contains_load, double integral_rate) {
     loaded.Integrate(q, v, time_step, q);
   }
   return (PoseOfHand(arm, q).translation() - goal.translation()).z();
+}
+
+TEST(ControlTest, JointsFollowAMotion) {
+  const auto [model, start, amplitude, unused_a] = Arm();
+  const auto path = [&](const auto& t) {
+    return (overdot::Constant(start) + overdot::Constant(amplitude) * sin(2.0 * t)).eval();
+  };
+  axode::InverseDynamics inverse_dynamics(model);
+  axode::Kinematics<1> kinematics(model);
+  axode::ForwardDynamics robot(model);
+  VectorXd q = start + VectorXd::Constant(7, 0.1);
+  VectorXd v = 2.0 * amplitude;
+  const double time_step = 1e-4;
+  for (int i = 0; i < 3000; ++i) {
+    const double t = i * time_step;
+    // begin joints_follow
+    // The positions as a function of time, for example a spline of Knotwise
+    const overdot::VectorX<2> goal = path(overdot::Time<2>(t));
+    const VectorXd corrected =
+        Derivative<2>(goal) + 20.0 * (Derivative<1>(goal) - v) + 100.0 * (Value(goal) - q);
+    inverse_dynamics.Update(q, v, corrected);
+    const VectorXd torques = inverse_dynamics.torques();
+    // end
+    kinematics.Update(q, v);
+    robot.Update(kinematics, torques);
+    q += time_step * v + 0.5 * time_step * time_step * robot.acceleration();
+    v += time_step * robot.acceleration();
+  }
+  // Every error decays like a mass with a spring and critical damping, up to the error of the steps
+  const VectorXd error = q - Value(path(overdot::Time<2>(0.3)));
+  const VectorXd expected = VectorXd::Constant(7, 0.1 * (1.0 + 3.0) * std::exp(-3.0));
+  EXPECT_TRUE(IsNear(error, expected, time_step));
 }
 
 TEST(ControlTest, LoadInTheHand) {
