@@ -564,6 +564,21 @@ decoupled.Update(dynamics.equation_of_motion());
 v.head<6>() = -Value(decoupled.connection()) * v.tail(num_joints);
 ```
 
+### Where is my robot after its wheels have turned?
+
+If the left and the right wheel have rolled by `left` and `right` meters since the last time, the robot has
+moved along an arc. `Exp` leads to its end, and also works for a straight line:
+
+```cpp
+axode::Vector6<double> way = axode::Vector6<double>::Zero();
+way[0] = 0.5 * (left + right);
+way[5] = (right - left) / track;  // the distance between both wheels
+pose = pose * axode::Exp(way);
+```
+
+`pose` is that of the middle between both wheels, with the x axis to the front. The errors add up, because
+wheels slip, above all in curves. [Another answer](#how-do-i-describe-wheels) is about other vehicles.
+
 ## Inverse kinematics
 
 ### How do I find the joint positions for a pose of the hand?

@@ -16,6 +16,7 @@
 #include <axode/robot/model_operations.h>
 #include <axode/robot/robot_builder.h>
 #include <axode/robot/robot_model.h>
+#include <axode/spatial/exponential.h>
 #include <axode/spatial/pose.h>
 #include <axode/spatial/types.h>
 #include <axode/urdf/urdf.h>
@@ -35,6 +36,7 @@
 #include <numbers>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -384,6 +386,31 @@ TEST(ModelsTest, MotorsAsLinks) {
   dynamics.Update(without);
   EXPECT_TRUE(IsNear(linearization.mass_matrix(), dynamics.equation_of_motion().mass_matrix + added,
                      1e-14));
+}
+
+TEST(ModelsTest, PoseAfterTheWheelsHaveTurned) {
+  const double track = 0.4;
+  const axode::Pose<double> start = Shift(0.7, 0.0) * Turn(2.5, Vector3d::UnitZ());
+  // Along an arc, on the spot, and straight ahead
+  for (const auto& [left, right] :
+       {std::pair(0.3, 0.7), std::pair(-0.2, 0.2), std::pair(0.5, 0.5)}) {
+    axode::Pose<double> pose = start;
+    // begin odometry
+    axode::Vector6<double> way = axode::Vector6<double>::Zero();
+    way[0] = 0.5 * (left + right);
+    way[5] = (right - left) / track;  // the distance between both wheels
+    pose = pose * axode::Exp(way);
+    // end
+    axode::Pose<double> expected = start * Shift(left, 0.0);
+    if (left != right) {
+      // Both wheels move along circles about the same center
+      const double angle = (right - left) / track;
+      const Eigen::Translation3d center(0.0, right / angle - 0.5 * track, 0.0);
+      EXPECT_NEAR(left / angle + 0.5 * track, center.y(), 1e-15);
+      expected = start * center * Turn(angle, Vector3d::UnitZ()) * center.inverse();
+    }
+    EXPECT_TRUE(IsNear(pose.matrix(), expected.matrix(), 1e-15));
+  }
 }
 
 TEST(ModelsTest, StateOfAFreeBase) {
