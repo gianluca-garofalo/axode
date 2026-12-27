@@ -11,6 +11,7 @@
 #include <axode/mechanics/status.h>
 #include <axode/mechanics/task_dynamics.h>
 #include <axode/robot/dynamic_matrices.h>
+#include <axode/robot/external_wrench.h>
 #include <axode/robot/forward_dynamics.h>
 #include <axode/robot/frame_motion.h>
 #include <axode/robot/inertia.h>
@@ -403,6 +404,83 @@ TEST(ControlTest, LargestDamping) {
     EXPECT_LT(velocity_after_two_seconds(0.97 * limits[delay] * unit, delay), 2.0) << delay;
     EXPECT_GT(velocity_after_two_seconds(1.03 * limits[delay] * unit, delay), 1e5) << delay;
   }
+}
+
+/// A robot that goes to the positions that it receives, ten cycles later.
+class PositionControlledArm {
+ public:
+  explicit PositionControlledArm(const VectorXd& q) : positions_(10, q) {}
+  void SendPositions(const VectorXd& q) {
+    positions_.pop_front();
+    positions_.push_back(q);
+  }
+  [[nodiscard]] const VectorXd& positions() const { return positions_.front(); }
+
+ private:
+  std::deque<VectorXd> positions_;
+};
+
+/// Lets such a robot press on a hard table, with a goal one centimeter below its surface. Returns
+/// the smallest and the largest force in the last half second.
+std::array<double, 2> ForcesOnATable(double additional_damping) {
+  constexpr double kTableStiffness = 1e4;  // in N/m
+  const auto [model, home, unused_v, unused_a] = Arm();
+  const Eigen::Index nv = model.nv();
+  const axode::Frame& hand = model.FindFrame("hand");
+  axode::Kinematics<1> kinematics(model);
+  axode::DynamicMatrices dynamics(model);
+  axode::FrameMotion<1> motion(model, hand);
+  axode::TrackingTask<1> task(3, nv);
+  axode::TaskDynamics task_dynamics(3, nv, 0.02);
+  axode::DampingDesign damping(3);
+  axode::PdPlus control(3, nv);
+  axode::ForwardDynamics robot(model);
+  PositionControlledArm arm(home);
+
+  const double table = PoseOfHand(model, home).translation().z() - 0.01;
+  const Vector3d goal = PoseOfHand(model, home).translation() - Vector3d(0.0, 0.0, 0.02);
+  const Matrix3d stiffness = 400.0 * Matrix3d::Identity();
+  const double time_step = 1e-3;
+  VectorXd q = home;
+  VectorXd v = VectorXd::Zero(nv);
+  std::array<double, 2> forces{1e9, 0.0};
+  for (int i = 0; i < 2000; ++i) {
+    const double depth = table - PoseOfHand(model, arm.positions()).translation().z();
+    const axode::Vector6<double> measured{
+        {0.0, 0.0, std::max(0.0, kTableStiffness * depth), 0.0, 0.0, 0.0}};
+    if (i >= 1500) forces = {std::min(forces[0], measured[2]), std::max(forces[1], measured[2])};
+    kinematics.Update(q, v);
+    dynamics.Update(kinematics);
+    motion.Update(kinematics);
+    task.Clear();
+    TrackPoint(motion, overdot::Constant(goal), task);
+    Check(task_dynamics.Update(dynamics.equation_of_motion(), task));
+    damping.Update(task_dynamics.inertia(), stiffness, 1.0);
+    const Matrix3d d = damping.matrix() + additional_damping * Matrix3d::Identity();
+    control.Update(task_dynamics, task, v, stiffness, d,
+                   dynamics.equation_of_motion().gravity_torques - 0.5 * v);
+    VectorXd torques = control.torques();
+    // begin simulated_robot
+    // q and v belong to the simulated robot, for which the control law calculates the torques
+    AddExternalWrench(kinematics, hand, measured, torques);
+    robot.Update(kinematics, torques);  // a ForwardDynamics
+    v += time_step * robot.acceleration();
+    model.Integrate(q, v, time_step, q);
+    arm.SendPositions(q);
+    // end
+  }
+  return forces;
+}
+
+// Asked, for example, here: https://robotics.stackexchange.com/questions/5059
+TEST(ControlTest, RobotThatOnlyAcceptsPositions) {
+  // The spring of the controller and the one of the table share the distance
+  const double expected = 0.01 / (1.0 / 400.0 + 1.0 / 1e4);
+  const auto [smallest, largest] = ForcesOnATable(60.0);  // in total about 130 N s/m
+  EXPECT_NEAR(smallest, expected, 1e-3);
+  EXPECT_NEAR(largest, expected, 1e-3);
+  // The hand bounces if the damping is smaller than the stiffness of the table times the delay
+  EXPECT_EQ(ForcesOnATable(0.0)[0], 0.0);
 }
 
 TEST(ControlTest, ShortestTurn) {

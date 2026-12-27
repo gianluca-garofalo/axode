@@ -1143,6 +1143,30 @@ Other frequent reasons are goals that jump instead of moving, an arm that is alm
 `TaskDynamics` reports, and limits with a `rate` that is not much smaller than the number of cycles per
 second.
 
+### My robot only accepts positions or velocities
+
+Then it needs a sensor to yield to a force. Simulate a robot that feels the measured force and obeys your
+control law, and let the real one follow it:
+
+```cpp
+// q and v belong to the simulated robot, for which the control law calculates the torques
+AddExternalWrench(kinematics, hand, measured, torques);
+robot.Update(kinematics, torques);  // a ForwardDynamics
+v += time_step * robot.acceleration();
+model.Integrate(q, v, time_step, q);
+arm.SendPositions(q);
+```
+
+A robot that only accepts velocities gets `v + 5.0 * (q - measured_q)`, so that it does not drift away.
+
+`measured` contains the force and the moment of the environment without the weight of the tool, see
+[above](#how-do-i-find-the-force-that-acts-on-the-hand). If only the joints have sensors, use the observer
+from there. The torques of gravity minus the measured ones also contain the inertia of the arm, and the
+simulated robot would react to its own motion.
+
+The real robot is late. Its hand bounces off a hard surface unless the damping is larger than the stiffness
+of this surface times the delay, for example 100 N s/m for 10 N/mm and 10 ms.
+
 ### A joint without limits turns the long way
 
 The position of a `continuous` joint counts the turns, which matters for the cables of a real robot. So the
