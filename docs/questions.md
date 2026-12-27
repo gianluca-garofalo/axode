@@ -975,6 +975,20 @@ linkage.Integrate(q, v, time_step, q);
 torque zero. The simulation has to begin with a chain that is closed: `gap.pose` and `gap.jacobian` are all
 that Newton's method needs to find such a configuration.
 
+Which torque does a desired motion need? The joints 1 and 2 follow the crank, so eliminate them. Here, `w` and
+`dw` are the velocity and the acceleration of the crank, and `crank` is a `VelocityChange<>` from three
+velocities to one:
+
+```cpp
+const overdot::MatrixX<1> t = overdot::SmoothNullSpaceBasis(jacobian, {1, 2});  // v = t * w
+crank.Update(dynamics.equation_of_motion(), t);
+const axode::EquationOfMotion<>& alone = crank.equation_of_motion();
+const VectorXd torque =
+    alone.mass_matrix * dw + alone.coriolis_matrix * w + alone.gravity_torques;
+```
+
+For a parallel robot, `w` contains the velocities of all motors.
+
 ### How do I describe wheels?
 
 The chassis has a `Joint::Planar`, and each wheel turns about its axle. That they roll without slipping is

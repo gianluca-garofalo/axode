@@ -214,6 +214,33 @@ TEST(ClosedChainTest, FourBarLinkage) {
   EXPECT_LT(coarse[1], 2e-3);
   EXPECT_LT(fine[1], 2e-4);
   EXPECT_NEAR(coarse[0] / fine[0], 10.0, 1.5);
+
+  // With the torque for a desired motion, the crank has the desired acceleration.
+  // Asked, for example, here: https://robotics.stackexchange.com/questions/2289
+  const VectorXd w = VectorXd::Constant(1, 3.0);
+  const VectorXd dw = VectorXd::Constant(1, -5.0);
+  axode::VelocityChange<> crank(1, 3);
+  const auto jacobian_for = [&](const VectorXd& v) {
+    kinematics.Update(closed, v);
+    gap.Update(kinematics);
+    overdot::MatrixX<1> jacobian(2, 3);
+    jacobian << gap.jacobian.row(0), gap.jacobian.row(2);
+    return jacobian;
+  };
+  const MatrixXd rates =
+      Value(overdot::SmoothNullSpaceBasis(jacobian_for(VectorXd::Zero(3)), {1, 2}));
+  const VectorXd v = rates * w;
+  const overdot::MatrixX<1> jacobian = jacobian_for(v);
+  dynamics.Update(kinematics);
+  // begin crank
+  const overdot::MatrixX<1> t = overdot::SmoothNullSpaceBasis(jacobian, {1, 2});  // v = t * w
+  crank.Update(dynamics.equation_of_motion(), t);
+  const axode::EquationOfMotion<>& alone = crank.equation_of_motion();
+  const VectorXd torque =
+      alone.mass_matrix * dw + alone.coriolis_matrix * w + alone.gravity_torques;
+  // end
+  motion.Update(dynamics.equation_of_motion(), v, Vector3d(torque[0], 0.0, 0.0), jacobian);
+  EXPECT_NEAR(motion.acceleration()[0], dw[0], 1e-10);
 }
 
 TEST(WheelsTest, VehicleWithTwoDrives) {
