@@ -97,7 +97,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - run: pip install "overdot @ git+https://github.com/gianluca-garofalo/overdot.git@v0.4.0"
+      - run: pip install "overdot @ git+https://github.com/gianluca-garofalo/overdot.git@v0.5.0"
       - run: pip install --verbose . pytest mujoco scipy xacro
       - run: pytest python
 

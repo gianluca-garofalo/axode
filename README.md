@@ -120,7 +120,7 @@ include(FetchContent)
 FetchContent_Declare(
   axode
   GIT_REPOSITORY https://github.com/gianluca-garofalo/axode.git
-  GIT_TAG v0.4.0)
+  GIT_TAG v0.5.0)
 FetchContent_MakeAvailable(axode)
 
 target_link_libraries(my_program PRIVATE axode::urdf axode::control)

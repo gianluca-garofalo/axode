@@ -128,7 +128,7 @@ library. [python.md](python.md) describes the package for its users.
 
 ## Versions
 
-Axode 0.4 works with every version 0.4 of Overdot, from the one that is named in
+Axode 0.5 works with every version 0.5 of Overdot, from the one that is named in
 [CMakeLists.txt](../CMakeLists.txt) on. Before version 1.0, a new second number means that the interface
 has changed, and a new third number that only errors were corrected or something was added.
 

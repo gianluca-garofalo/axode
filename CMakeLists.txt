@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 project(
   axode
-  VERSION 0.4.0
+  VERSION 0.5.0
   DESCRIPTION "Kinematics, dynamics and control of robots"
   LANGUAGES CXX)
 
@@ -24,7 +24,7 @@ endif()
 
 # Overdot is downloaded if it is not installed. To use a folder on this computer instead, set
 # FETCHCONTENT_SOURCE_DIR_OVERDOT.
-set(AXODE_OVERDOT_VERSION 0.4.0)  # or a newer one with the same first two numbers
+set(AXODE_OVERDOT_VERSION 0.5.0)  # or a newer one with the same first two numbers
 if(NOT TARGET overdot::overdot)
   if(NOT AXODE_PYTHON)  # the package for Python needs the source code of Overdot
     set(find_installed FIND_PACKAGE_ARGS ${AXODE_OVERDOT_VERSION} CONFIG GLOBAL)

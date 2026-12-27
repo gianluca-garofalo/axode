@@ -90,8 +90,8 @@ takes several minutes and needs git, a compiler for C++20 and the header files o
 `sudo apt install git g++ python3-dev` installs them.
 
 ```bash
-pip install git+https://github.com/gianluca-garofalo/overdot.git@v0.4.0
-pip install git+https://github.com/gianluca-garofalo/axode.git@v0.4.0
+pip install git+https://github.com/gianluca-garofalo/overdot.git@v0.5.0
+pip install git+https://github.com/gianluca-garofalo/axode.git@v0.5.0
 ```
 
 The releases of [Overdot](https://github.com/gianluca-garofalo/overdot/releases) and

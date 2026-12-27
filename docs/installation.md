@@ -25,7 +25,7 @@ Axode needs [Overdot](https://github.com/gianluca-garofalo/overdot), whose repos
 packages. Some of the following ways need a copy of it in the folder next to this one:
 
 ```bash
-git clone --branch v0.4.0 https://github.com/gianluca-garofalo/overdot.git ../overdot
+git clone --branch v0.5.0 https://github.com/gianluca-garofalo/overdot.git ../overdot
 ```
 
 ## CMake
@@ -37,7 +37,7 @@ include(FetchContent)
 FetchContent_Declare(
   axode
   GIT_REPOSITORY https://github.com/gianluca-garofalo/axode.git
-  GIT_TAG v0.4.0)
+  GIT_TAG v0.5.0)
 FetchContent_MakeAvailable(axode)
 ```
 
@@ -114,7 +114,7 @@ conan create ../overdot -s compiler.cppstd=20 --build missing
 conan create . -s compiler.cppstd=20 --build missing
 ```
 
-A project requires `axode/0.4.0` in its `conanfile.txt`, and installs it with
+A project requires `axode/0.5.0` in its `conanfile.txt`, and installs it with
 `conan install . -s compiler.cppstd=20 --build missing`. The option `-o "axode/*:urdf=False"` leaves out
 the import of URDF files.
 
@@ -136,7 +136,7 @@ and call `west update`:
 ```yaml
     - name: axode
       url: https://github.com/gianluca-garofalo/axode
-      revision: v0.4.0
+      revision: v0.5.0
       path: modules/lib/axode
       import: zephyr/west.yml  # adds Overdot, Eigen and TinyXML-2
 ```

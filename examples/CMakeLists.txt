@@ -19,8 +19,8 @@ if(NOT TARGET knotwise::knotwise)
   FetchContent_Declare(
     knotwise
     GIT_REPOSITORY https://github.com/gianluca-garofalo/knotwise.git
-    GIT_TAG v0.4.0
-    FIND_PACKAGE_ARGS 0.4.0 CONFIG GLOBAL)
+    GIT_TAG v0.5.0
+    FIND_PACKAGE_ARGS 0.5.0 CONFIG GLOBAL)
   FetchContent_MakeAvailable(knotwise)
 endif()
 

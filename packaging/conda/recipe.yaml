@@ -7,7 +7,7 @@
 schema_version: 1
 
 context:
-  version: "0.4.0"  # a test compares it with CMakeLists.txt
+  version: "0.5.0"  # a test compares it with CMakeLists.txt
 
 package:
   name: axode
@@ -36,12 +36,12 @@ build:
 requirements:
   build: [cmake, ninja, "${{ compiler('cxx') }}", "${{ stdlib('c') }}"]
   host:
-    - overdot >=0.4.0,<0.5
+    - overdot >=0.5.0,<0.6
     - tinyxml2
     # Programs need the version of Eigen and the alignment that Axode was compiled with
     - eigen-abi-devel
   run:
-    - overdot >=0.4.0,<0.5
+    - overdot >=0.5.0,<0.6
     - eigen
   run_exports:
     - ${{ pin_subpackage('axode', upper_bound='x.x.x') }}

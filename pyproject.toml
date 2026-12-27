@@ -21,7 +21,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 requires-python = ">=3.10"
-dependencies = ["nanobind-backend>=1.0", "numpy", "overdot>=0.4.0,<0.5"]
+dependencies = ["nanobind-backend>=1.0", "numpy", "overdot>=0.5.0,<0.6"]
 dynamic = ["version"]
 urls.Repository = "https://github.com/gianluca-garofalo/axode"
 
@@ -50,7 +50,7 @@ regex = '\n  VERSION (?P<value>[0-9.]+)\n'
 build = "cp310-*"
 skip = "*-musllinux_*"  # there is no nanobind-backend for them
 # The tests need the package overdot
-before-test = 'python -m pip install "overdot @ git+https://github.com/gianluca-garofalo/overdot.git@v0.4.0"'
+before-test = 'python -m pip install "overdot @ git+https://github.com/gianluca-garofalo/overdot.git@v0.5.0"'
 test-requires = "pytest"
 test-command = "pytest {project}/python"
 

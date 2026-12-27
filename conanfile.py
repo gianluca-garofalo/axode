@@ -37,7 +37,7 @@ class Axode(ConanFile):
 
     def requirements(self):
         self.requires("eigen/[>=3.4 <6]", transitive_headers=True)
-        self.requires("overdot/[>=0.4.0 <0.5]", transitive_headers=True)
+        self.requires("overdot/[>=0.5.0 <0.6]", transitive_headers=True)
         if self.options.urdf:
             self.requires("tinyxml2/[>=10 <12]")
 
