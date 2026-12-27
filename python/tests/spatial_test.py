@@ -115,6 +115,9 @@ def test_exp():
     np.testing.assert_allclose(axode.exp(VECTOR), ROTATION, atol=1e-14)
     np.testing.assert_allclose(axode.exp(TWIST), POSE, atol=1e-14)
     np.testing.assert_array_equal(axode.exp([0, 0, 0]), np.eye(3))
+    turn_about_p = axode.exp(np.append(np.cross([4, 5, 6], VECTOR), VECTOR))
+    np.testing.assert_allclose(turn_about_p[:3, :3], ROTATION, atol=1e-14)
+    np.testing.assert_allclose(turn_about_p @ [4, 5, 6, 1], [4, 5, 6, 1], atol=1e-13)
     check_derivatives(lambda t: axode.exp(moving_twist(t)))
     check_derivatives(lambda t: axode.exp(moving_twist(t)[3:]))
     with pytest.raises(ValueError, match=r"shape \(3,\)"):

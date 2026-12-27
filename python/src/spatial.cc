@@ -210,7 +210,9 @@ void AddPoses(nb::module_& m) {
       "A frame that turns with the constant angular velocity ``omega`` has the orientation "
       "``exp(dt * omega) @ rotation`` after the time ``dt``, or ``rotation @ exp(dt * omega)`` if "
       "``omega`` is given along its own axes, as a gyroscope measures it. One that moves with the "
-      "constant twist ``V`` along its own axes has the pose ``pose @ exp(dt * V)``.");
+      "constant twist ``V`` along its own axes has the pose ``pose @ exp(dt * V)``. If it turns by "
+      "the rotation vector ``phi`` about the point ``p``, it has the pose "
+      "``exp(numpy.append(numpy.cross(p, phi), phi)) @ pose``.");
   m.def(
       "log",
       [](const AnyArray& x) -> AnyResult {

@@ -70,7 +70,9 @@ template <typename Derived>
 /// of time.
 ///
 /// A frame with the pose `H` that moves with the constant twist `V` along its own axes has the pose
-/// `H * Exp(dt * V)` after the time `dt`.
+/// `H * Exp(dt * V)` after the time `dt`. If it turns by the rotation vector `φ` about an axis
+/// through the point `p`, both given along the axes of the frame of reference, it has the pose
+/// `Exp([p × φ; φ]) * H`.
 template <typename Derived>
   requires(Derived::SizeAtCompileTime == 6)
 [[nodiscard]] Pose<typename Derived::Scalar> Exp(const Eigen::MatrixBase<Derived>& twist) {
