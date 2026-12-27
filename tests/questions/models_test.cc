@@ -2,6 +2,7 @@
 #include "test_support/is_near.h"
 #include "tests/questions/arm.h"
 
+#include <axode/mechanics/moving_frame.h>
 #include <axode/mechanics/moving_pose.h>
 #include <axode/robot/dynamic_matrices.h>
 #include <axode/robot/forward_dynamics.h>
@@ -67,8 +68,11 @@ struct Row {
   double a;
   double alpha;
   double d;
+  double theta;
+  bool slides;
 };
-constexpr std::array<Row, 3> kRows = {{{0.0, 0.3, 0.4}, {0.25, -1.2, 0.1}, {0.1, 0.7, -0.2}}};
+constexpr std::array<Row, 3> kRows = {
+    {{0.0, 0.3, 0.4, 0.0, false}, {0.25, -1.2, 0.1, 0.8, true}, {0.1, 0.7, -0.2, -1.6, false}}};
 
 axode::Pose<double> Turn(double angle, const Vector3d& axis) {
   return axode::Pose<double>(Eigen::AngleAxisd(angle, axis));
@@ -77,25 +81,33 @@ axode::Pose<double> Shift(double x, double z) {
   return axode::Pose<double>(Eigen::Translation3d(x, 0.0, z));
 }
 
+/// The part of a table that contains the position of the joint. The z axis of both conventions.
+axode::Pose<double> AlongZ(const Row& row, double q) {
+  return row.slides ? Turn(row.theta, Vector3d::UnitZ()) * Shift(0.0, row.d + q)
+                    : Turn(row.theta + q, Vector3d::UnitZ()) * Shift(0.0, row.d);
+}
+
 TEST(ModelsTest, ModifiedDenavitHartenbergParameters) {
   const VectorXd q = Vector3d(0.4, -0.9, 1.3);
   axode::RobotBuilder builder("robot");
   std::string parent = "world";
   axode::Pose<double> expected = axode::Pose<double>::Identity();
   for (std::size_t i = 0; i < kRows.size(); ++i) {
-    const auto [a, alpha, d] = kRows[i];
+    const auto [a, alpha, d, theta, slides] = kRows[i];
     const std::string name = "link" + std::to_string(i + 1);
     // begin dh_modified
     axode::Pose<double> placement(Eigen::AngleAxisd(alpha, Vector3d::UnitX()));
     placement.translate(Vector3d(a, 0.0, d));
+    placement.rotate(Eigen::AngleAxisd(theta, Vector3d::UnitZ()));
+    const Vector3d axis = Vector3d::UnitZ();
     builder.AddLink({.name = name,
                      .parent = parent,
-                     .joint = axode::Joint::Revolute(Vector3d::UnitZ()),
+                     .joint = slides ? axode::Joint::Prismatic(axis) : axode::Joint::Revolute(axis),
                      .placement = placement});
     // end
     parent = name;
     expected = expected * Turn(alpha, Vector3d::UnitX()) * Shift(a, 0.0) *
-               Turn(q[static_cast<Eigen::Index>(i)], Vector3d::UnitZ()) * Shift(0.0, d);
+               AlongZ(kRows[i], q[static_cast<Eigen::Index>(i)]);
   }
   EXPECT_TRUE(IsNear(PoseOf("link3", builder.Build(), q).matrix(), expected.matrix(), 1e-14));
 }
@@ -106,22 +118,50 @@ TEST(ModelsTest, ClassicDenavitHartenbergParameters) {
   std::string parent = "world";
   axode::Pose<double> expected = axode::Pose<double>::Identity();
   for (std::size_t i = 0; i < kRows.size(); ++i) {
-    const auto [a, alpha, d] = kRows[i];
+    const auto [a, alpha, d, theta, slides] = kRows[i];
     const std::string name = "link" + std::to_string(i + 1);
     // begin dh_classic
-    axode::Pose<double> placement(Eigen::Translation3d(a, 0.0, d));
+    axode::Pose<double> placement(Eigen::AngleAxisd(theta, Vector3d::UnitZ()));
+    placement.translate(Vector3d(a, 0.0, d));
     placement.rotate(Eigen::AngleAxisd(alpha, Vector3d::UnitX()));
     const axode::Pose<double> back = placement.inverse();
+    const Vector3d axis = back.linear().col(2);
     builder.AddLink({.name = name,
                      .parent = parent,
-                     .joint = axode::Joint::Revolute(back.linear().col(2), back.translation()),
+                     .joint = slides ? axode::Joint::Prismatic(axis)
+                                     : axode::Joint::Revolute(axis, back.translation()),
                      .placement = placement});
     // end
     parent = name;
-    expected = expected * Turn(q[static_cast<Eigen::Index>(i)], Vector3d::UnitZ()) * Shift(0.0, d) *
-               Shift(a, 0.0) * Turn(alpha, Vector3d::UnitX());
+    expected = expected * AlongZ(kRows[i], q[static_cast<Eigen::Index>(i)]) * Shift(a, 0.0) *
+               Turn(alpha, Vector3d::UnitX());
   }
   EXPECT_TRUE(IsNear(PoseOf("link3", builder.Build(), q).matrix(), expected.matrix(), 1e-14));
+}
+
+// For `q = 0`, the columns of the spatial Jacobian are the axes of the joints as seen from the base
+TEST(ModelsTest, ScrewAxes) {
+  const auto [arm, q, v, a] = Arm();
+  axode::Kinematics<0> kinematics(arm);
+  axode::FrameMotion<0> hand(arm, "hand");
+  kinematics.Update(arm.NeutralConfiguration());
+  hand.Update(kinematics);
+  axode::Matrix6X<double> screws(6, arm.nv());
+  axode::BodyJacobian(hand, screws);
+  screws = (axode::Adjoint(hand.pose) * screws).eval();
+  const axode::Pose<double> hand_at_zero = hand.pose;
+  axode::RobotBuilder builder("arm");
+  // begin screw_axes
+  std::string parent = "world";
+  for (int i = 0; i < screws.cols(); ++i) {
+    const std::string name = "link" + std::to_string(i + 1);
+    builder.AddLink({.name = name, .parent = parent, .joint = axode::Joint::Screws(screws.col(i))});
+    parent = name;
+  }
+  builder.AddFrame("hand", parent, hand_at_zero);
+  // end
+  EXPECT_TRUE(
+      IsNear(PoseOf("hand", builder.Build(), q).matrix(), PoseOf("hand", arm, q).matrix(), 1e-14));
 }
 
 TEST(ModelsTest, OrderOfTheJoints) {

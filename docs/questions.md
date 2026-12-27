@@ -86,31 +86,54 @@ The **shapes** in a URDF file are ignored, so it does not matter if meshes with 
 ### How do I describe a robot by its Denavit-Hartenberg parameters?
 
 `RobotBuilder` needs the pose of each link in the one that carries it, for `q = 0`, and the axis of the
-joint as seen from the link. With the *modified* parameters, the joint turns about the z axis of the link
-itself:
+joint as seen from the link. So `theta` and `d` are the entries of the table for `q = 0`, including offsets.
+All angles are in radians, although many tables contain degrees. With the *modified* parameters, the joint
+turns about the z axis of the link itself, or slides along it:
 
 ```cpp
 axode::Pose<double> placement(Eigen::AngleAxisd(alpha, Vector3d::UnitX()));
 placement.translate(Vector3d(a, 0.0, d));
+placement.rotate(Eigen::AngleAxisd(theta, Vector3d::UnitZ()));
+const Vector3d axis = Vector3d::UnitZ();
 builder.AddLink({.name = name,
                  .parent = parent,
-                 .joint = axode::Joint::Revolute(Vector3d::UnitZ()),
+                 .joint = slides ? axode::Joint::Prismatic(axis) : axode::Joint::Revolute(axis),
                  .placement = placement});
 ```
 
-With the *classic* ones, it turns about the z axis of the link before:
+With the *classic* ones, this is the z axis of the link before:
 
 ```cpp
-axode::Pose<double> placement(Eigen::Translation3d(a, 0.0, d));
+axode::Pose<double> placement(Eigen::AngleAxisd(theta, Vector3d::UnitZ()));
+placement.translate(Vector3d(a, 0.0, d));
 placement.rotate(Eigen::AngleAxisd(alpha, Vector3d::UnitX()));
 const axode::Pose<double> back = placement.inverse();
+const Vector3d axis = back.linear().col(2);
 builder.AddLink({.name = name,
                  .parent = parent,
-                 .joint = axode::Joint::Revolute(back.linear().col(2), back.translation()),
+                 .joint = slides ? axode::Joint::Prismatic(axis)
+                                 : axode::Joint::Revolute(axis, back.translation()),
                  .placement = placement});
 ```
 
-If the table contains offsets of the angle `theta`, the configuration of this model is `q` plus the offsets.
+### How do I describe a robot by its screw axes?
+
+Books that use products of exponentials give the axes of all joints as seen from the base, and the pose of
+the hand, both for `q = 0`. The frames of the links coincide with that of the base then, so they need no
+placement:
+
+```cpp
+std::string parent = "world";
+for (int i = 0; i < screws.cols(); ++i) {
+  const std::string name = "link" + std::to_string(i + 1);
+  builder.AddLink({.name = name, .parent = parent, .joint = axode::Joint::Screws(screws.col(i))});
+  parent = name;
+}
+builder.AddFrame("hand", parent, hand_at_zero);
+```
+
+The columns are `[v; ω]`, but some books write `ω` first. For an axis through the point `p`, `v` is `p × ω`,
+and for a slider, `ω` is zero.
 
 ### In which order are the joints?
 
