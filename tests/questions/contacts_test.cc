@@ -291,6 +291,7 @@ TEST(WheelsTest, MecanumWheels) {
   }
   const axode::RobotModel vehicle = builder.Build();
   std::vector<axode::FrameMotion<1>> wheels;
+  wheels.reserve(4);
   for (int i = 0; i < 4; ++i) wheels.emplace_back(vehicle, std::to_string(i));
   const axode::Frame& chassis = vehicle.FindFrame("chassis");
 

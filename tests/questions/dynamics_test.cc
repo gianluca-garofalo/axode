@@ -216,6 +216,7 @@ TEST(DynamicsTest, Drone) {
                     .inertia = load})
           .Build();
   std::vector<axode::Pose<double>> propellers;
+  propellers.reserve(4);
   for (const double turns : {0.0, 0.25, 0.5, 0.75}) {
     const Eigen::AngleAxisd turn(2.0 * std::numbers::pi * turns, Vector3d::UnitZ());
     propellers.emplace_back(turn * Eigen::Translation3d(0.15, 0.0, 0.03));
