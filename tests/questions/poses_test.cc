@@ -350,6 +350,27 @@ TEST(PosesTest, OrientationFromADirection) {
   }
 }
 
+TEST(PosesTest, WorkpieceFromMeasuredPoints) {
+  const axode::Pose<double> expected =
+      Eigen::Translation3d(0.4, -0.2, 0.7) * Eigen::Quaterniond(0.3, -0.5, 0.8, 0.1).normalized();
+  Eigen::Matrix3Xd corners(3, 3);
+  corners << 0.0, 0.8, 0.8, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0;
+  const Eigen::Matrix3Xd many_points = Eigen::Matrix3Xd::Random(3, 1000);
+  for (const Eigen::Matrix3Xd& points_of_workpiece : {corners, many_points}) {
+    // Many points reduce the errors of the measurement
+    const double error = points_of_workpiece.cols() == 3 ? 0.0 : 1e-3;
+    const Eigen::Matrix3Xd measured_points =
+        expected * points_of_workpiece +
+        error * Eigen::Matrix3Xd::Random(3, points_of_workpiece.cols());
+    // begin workpiece
+    // The points are columns: seen from the workpiece, and seen from the base of the robot
+    const axode::Pose<double> workpiece(
+        Eigen::umeyama(points_of_workpiece, measured_points, false));
+    // end
+    EXPECT_TRUE(IsNear(workpiece.matrix(), expected.matrix(), 1e-14 + 0.1 * error));
+  }
+}
+
 TEST(PosesTest, PartialDerivativesOfTheJacobian) {
   const auto [model, q, v, a] = Arm();
   axode::Kinematics<0> kinematics(model);

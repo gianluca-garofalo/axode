@@ -468,6 +468,19 @@ const Vector3d up = rotation * accelerometer.normalized();
 rotation = axode::Exp(0.01 * up.cross(Vector3d::UnitZ())) * rotation;  // 1 % of the deviation
 ```
 
+### How do I get the pose of a workpiece from measured points?
+
+Measure at least three points of it that do not lie on a line, for example with the tip of the robot:
+
+```cpp
+// The points are columns: seen from the workpiece, and seen from the base of the robot
+const axode::Pose<double> workpiece(
+    Eigen::umeyama(points_of_workpiece, measured_points, false));
+```
+
+This is the pose that fits all points best, and every further point makes it more exact. The pose of a camera
+follows in the same way from points that both the camera and the robot have measured.
+
 ### My data uses other axes, such as those of Unity, or north, east and down
 
 Write the axes of the data into the columns of a matrix, and multiply the rotation by it from both sides.
