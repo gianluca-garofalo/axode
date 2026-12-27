@@ -401,6 +401,38 @@ This is for a velocity along the axes of the world. Every program has its own ha
 
 A message `nav_msgs/Odometry` of ROS contains the velocity along the axes of its `child_frame_id`.
 
+### How do I describe a drone, or a robot in space?
+
+Its base is free, and no motor holds it. The forces of the propellers take the place of motor torques.
+Here, `propellers` are their poses in the base, with the thrust along the z axis:
+
+```cpp
+MatrixXd effect = MatrixXd::Zero(model.nv(), 4);  // of one newton from each propeller
+int column = 0;
+for (const axode::Pose<double>& propeller : propellers) {
+  const double drag = column % 2 == 0 ? 0.02 : -0.02;  // neighbors turn in opposite directions
+  const axode::Vector6<double> wrench{{0.0, 0.0, 1.0, 0.0, 0.0, drag}};
+  effect.col(column++).head<6>() = axode::MapWrench(propeller, wrench);
+}
+// In every cycle
+forward_dynamics.Update(kinematics, effect * thrusts);
+```
+
+The matrix is constant, because the velocity of the base is given along its own axes. For an LQR, `A` is
+the `state_matrix()` of a `StateSpace`, and `B` is its `input_matrix() * effect`. The column of a thruster
+at a moving link is `Jᵀ w` with the `BodyJacobian` of its frame, so it changes with the configuration.
+
+A robot in space moves its base as soon as it moves a joint, because its momentum stays the same.
+`ForwardDynamics` considers this. If only the velocities of the joints are given, this is the one of the
+base, for a robot that was at rest before:
+
+```cpp
+axode::DecoupledEquationOfMotion decoupled(model.nv());
+// In every cycle, after dynamics.Update(kinematics)
+decoupled.Update(dynamics.equation_of_motion());
+v.head<6>() = -Value(decoupled.connection()) * v.tail(num_joints);
+```
+
 ## Inverse kinematics
 
 ### How do I find the joint positions for a pose of the hand?

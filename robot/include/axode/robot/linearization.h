@@ -29,7 +29,9 @@ namespace axode {
 ///
 /// `τ` is the sum of all forces. If a part `Jᵀ w` of it comes from a wrench of the environment that
 /// does not change along the axes of the world, this part changes by `Σₖ ∂Jᵀ/∂qₖ w δqₖ`, and the
-/// motors have to provide the rest; see `JacobianPartials`.
+/// motors have to provide the rest; see `JacobianPartials`. If the wrench `w = [f; n]` turns with
+/// the link, like that of a thruster, `Jᵀ [δθ × f; δθ × n]` is added, where `δθ` is the lower half
+/// of `J δq`.
 ///
 /// @code
 /// axode::Kinematics<2> kinematics(model);

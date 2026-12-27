@@ -186,7 +186,9 @@ coordinates::
 
 ``tau`` is the sum of all forces. If a part ``J.T @ w`` of it comes from a wrench of the environment
 that does not change along the axes of the world, this part changes by the sum of
-``partials[k].T @ w * δq[k]``, and the motors have to provide the rest; see ``JacobianPartials``.)")
+``partials[k].T @ w * δq[k]``, and the motors have to provide the rest; see ``JacobianPartials``. If
+the wrench ``w = [f, n]`` turns with the link, like that of a thruster, ``J.T @ [δθ × f, δθ × n]``
+is added, where ``δθ`` is the lower half of ``J @ δq``.)")
       .def(nb::init<RobotModel>(), "model"_a, "At rest in the neutral configuration.")
       .def(
           "update",
