@@ -214,6 +214,45 @@ TEST(PosesTest, RatesOfRollPitchAndYaw) {
                      RateAtZero(rotation) * rotation(0.0).transpose(), 1e-10));
 }
 
+TEST(PosesTest, DifferenceBetweenOrientations) {
+  const Vector3d axis = Vector3d(1.0, -2.0, 2.0) / 3.0;
+  const Matrix3d first = FromRollPitchYaw({0.3, -0.7, 1.9});
+  const Matrix3d second = Eigen::AngleAxisd(1.1, axis) * first;
+  // begin difference
+  // The turn that leads from the first orientation to the second one: it points along the axis, and
+  // its length is the angle, which is at most half a turn
+  const Vector3d turn = axode::Log(second * first.transpose());
+  const double angle = turn.norm();
+  // The same turn along the axes of the first orientation instead of those of the world
+  const Vector3d along_own_axes = axode::Log(first.transpose() * second);
+  // end
+  EXPECT_NEAR(angle, 1.1, 1e-14);
+  EXPECT_TRUE(IsNear(turn, 1.1 * axis, 1e-14));
+  EXPECT_TRUE(IsNear(first * along_own_axes, turn, 1e-14));
+}
+
+TEST(PosesTest, Gyroscope) {
+  const double dt = 0.01;
+  const Vector3d angular_velocity(0.4, -0.9, 1.3);
+  const Matrix3d start = FromRollPitchYaw({0.3, -0.7, 1.9});
+  const Matrix3d after_one_second = axode::Exp(angular_velocity) * start;
+  const Vector3d measured = start.transpose() * angular_velocity;  // does not change either
+  Matrix3d rotation = start;
+  for (int i = 0; i < 100; ++i) {
+    // begin gyroscope
+    rotation = rotation * axode::Exp(dt * measured);
+    // end
+  }
+  EXPECT_TRUE(IsNear(rotation, after_one_second, 1e-13));
+  rotation = start;
+  for (int i = 0; i < 100; ++i) {
+    // begin axes_of_the_world
+    rotation = axode::Exp(dt * angular_velocity) * rotation;
+    // end
+  }
+  EXPECT_TRUE(IsNear(rotation, after_one_second, 1e-13));
+}
+
 TEST(PosesTest, PartialDerivativesOfTheJacobian) {
   const auto [model, q, v, a] = Arm();
   axode::Kinematics<0> kinematics(model);

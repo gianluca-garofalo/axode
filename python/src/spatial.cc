@@ -176,8 +176,9 @@ void AddPoses(nb::module_& m) {
       "identity by moving with this constant twist for one unit of time.\n"
       "\n"
       "A frame that turns with the constant angular velocity ``omega`` has the orientation "
-      "``exp(dt * omega) @ rotation`` after the time ``dt``. One that moves with the constant "
-      "twist ``V`` along its own axes has the pose ``pose @ exp(dt * V)``.");
+      "``exp(dt * omega) @ rotation`` after the time ``dt``, or ``rotation @ exp(dt * omega)`` if "
+      "``omega`` is given along its own axes, as a gyroscope measures it. One that moves with the "
+      "constant twist ``V`` along its own axes has the pose ``pose @ exp(dt * V)``.");
   m.def(
       "log",
       [](const AnyArray& x) -> AnyResult {
@@ -197,10 +198,10 @@ void AddPoses(nb::module_& m) {
       "with an angle between zero and half a turn.\n"
       "\n"
       "The constant angular velocity that leads from the orientation ``R1`` to ``R2`` within the "
-      "time ``dt`` is ``log(R2 @ R1.T) / dt``. The constant twist along the axes of the moving "
-      "frame that leads from the pose ``H1`` to ``H2`` is ``log(inverse(H1) @ H2) / dt``. The rate "
-      "of change of a rotation vector is not the angular velocity, unless the axis stays the "
-      "same.");
+      "time ``dt`` is ``log(R2 @ R1.T) / dt``, and ``log(R1.T @ R2) / dt`` along the axes of the "
+      "frame itself. The constant twist along the axes of the moving frame that leads from the "
+      "pose ``H1`` to ``H2`` is ``log(inverse(H1) @ H2) / dt``. The rate of change of a rotation "
+      "vector is not the angular velocity, unless the axis stays the same.");
   m.def(
       "interpolate",
       [](const AnyArray& start, const AnyArray& end, const AnyArray& progress) -> AnyResult {
@@ -225,7 +226,8 @@ void AddPoses(nb::module_& m) {
       "\n"
       "The frame turns the shorter way. Close to half a turn, tiny changes of the poses can "
       "reverse its direction. The origin moves along a helix. For a straight line, replace the "
-      "position of the result by ``p0 + (p1 - p0) * progress``.");
+      "position of the result by ``p0 + (p1 - p0) * progress``. For orientations alone, use "
+      "``make_pose(rotation=R)``.");
   m.def(
       "mean_pose",
       [](const std::vector<Isometry3d>& poses, const std::optional<Eigen::VectorXd>& weights) {
@@ -236,7 +238,8 @@ void AddPoses(nb::module_& m) {
       "The mean position, and the orientation with the smallest sum of squared angles to all "
       "others.\n"
       "\n"
-      "All poses have the same weight if no weights are given.");
+      "All poses have the same weight if no weights are given. For orientations alone, use "
+      "``make_pose(rotation=R)``.");
   m.def("map_point", ForPython<Isometry3d, Vector3d>([](const auto& pose, const auto& point) {
           RequireRigid(pose, "pose");
           return MapPoint(pose, point);

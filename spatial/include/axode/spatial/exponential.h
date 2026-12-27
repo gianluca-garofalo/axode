@@ -35,7 +35,8 @@ template <typename Scalar>
 /// Rotation matrix of a rotation vector: it points along the axis, and its length is the angle.
 ///
 /// A frame with the orientation `R` that turns with the constant angular velocity `ω` has the
-/// orientation `Exp(dt * ω) * R` after the time `dt`.
+/// orientation `Exp(dt * ω) * R` after the time `dt`. If `ω` is given along the axes of the frame
+/// itself, as a gyroscope measures it, this is `R * Exp(dt * ω)`.
 template <typename Derived>
   requires(Derived::SizeAtCompileTime == 3)
 [[nodiscard]] Eigen::Matrix3<typename Derived::Scalar> Exp(
@@ -48,7 +49,11 @@ template <typename Derived>
 /// Rotation vector of a rotation matrix, with an angle between zero and half a turn.
 ///
 /// The constant angular velocity that leads from the orientation `R1` to `R2` within the time `dt`
-/// is `Log(R2 * R1.transpose()) / dt`.
+/// is `Log(R2 * R1.transpose()) / dt`, and `Log(R1.transpose() * R2) / dt` along the axes of the
+/// frame itself.
+///
+/// The matrix is not checked. One with a scale or with the determinant -1, which describes a
+/// left-handed frame, is no rotation.
 template <typename Derived>
   requires(Derived::SizeAtCompileTime == 9)
 [[nodiscard]] Eigen::Vector3<typename Derived::Scalar> Log(

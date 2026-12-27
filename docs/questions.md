@@ -370,6 +370,43 @@ const Vector3d angular_velocity =
 Do not use such angles in a controller. At a pitch of 90°, they are not unique, and their rates become
 infinite. `TrackPose` and `TrackOrientation` do not need them.
 
+### How do I get the difference between two orientations?
+
+```cpp
+// The turn that leads from the first orientation to the second one: it points along the axis, and
+// its length is the angle, which is at most half a turn
+const Vector3d turn = axode::Log(second * first.transpose());
+const double angle = turn.norm();
+// The same turn along the axes of the first orientation instead of those of the world
+const Vector3d along_own_axes = axode::Log(first.transpose() * second);
+```
+
+Divided by the time between both, this is the mean angular velocity. The difference of two quaternions or
+of their Euler angles is not: the quaternions `q` and `-q` stand for the same orientation, and a yaw of
+179° is close to one of -179°.
+
+`MeanPose` is the mean of several orientations, and `Eigen::Quaterniond::FromTwoVectors(from, to)` the
+smallest turn from one direction to another one.
+
+### How do I integrate the angular velocity of a gyroscope?
+
+It measures along its own axes, so its turn is the factor on the right:
+
+```cpp
+rotation = rotation * axode::Exp(dt * measured);
+```
+
+An angular velocity along the axes of the world, such as the one of `hand.jacobian * v`, comes from the
+left:
+
+```cpp
+rotation = axode::Exp(dt * angular_velocity) * rotation;
+```
+
+Both are exact if the velocity does not change within `dt`. With the wrong order, the orientation is lost
+after a few seconds. The errors of a sensor still add up. An accelerometer at rest measures
+`rotation.transpose() * Vector3d(0.0, 0.0, 9.81)`, which tells the roll and the pitch, but not the yaw.
+
 ## Robots with a free base
 
 ### Why does `q` have one entry more than `v`?
