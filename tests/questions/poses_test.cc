@@ -273,6 +273,44 @@ TEST(PosesTest, Gyroscope) {
   EXPECT_LT((rotation.row(2) - truth(30.0).row(2)).norm(), 0.02);
 }
 
+// The usual conversions of quaternions and angles are special cases:
+// https://gamedev.stackexchange.com/questions/198263/ and
+// https://robotics.stackexchange.com/questions/19669/rotating-ned-to-enu
+TEST(PosesTest, OtherAxes) {
+  const Vector3d angles(0.3, -0.7, 1.9);
+  {
+    const Matrix3d unity_rotation = FromRollPitchYaw(angles);
+    const Vector3d unity_position(1.0, 2.0, 3.0);
+    const Vector3d unity_angular_velocity(-0.4, 0.2, 0.9);
+    // begin left_handed
+    // Right, up and front, the axes of Unity, in terms of front, left and up
+    const Eigen::Matrix3d axes{{0, 0, 1}, {-1, 0, 0}, {0, 1, 0}};
+    const Eigen::Matrix3d rotation = axes * unity_rotation * axes.transpose();
+    const Vector3d position = axes * unity_position;
+    // The determinant is -1 between left-handed and right-handed axes: turns change their sign
+    const Vector3d angular_velocity = axes.determinant() * axes * unity_angular_velocity;
+    // end
+    const Eigen::Quaterniond q(unity_rotation);
+    const Eigen::Quaterniond expected(q.w(), -q.z(), q.x(), -q.y());
+    EXPECT_TRUE(IsNear(rotation, expected.toRotationMatrix(), 1e-14));
+    EXPECT_EQ(position, Vector3d(3.0, -1.0, 2.0));
+    // The orientation after a second with this angular velocity
+    const Matrix3d unity_later = axode::Exp(unity_angular_velocity) * unity_rotation;
+    EXPECT_TRUE(IsNear(axode::Exp(angular_velocity) * rotation,
+                       axes * unity_later * axes.transpose(), 1e-14));
+  }
+  {
+    const Matrix3d autopilot_rotation = FromRollPitchYaw(angles);
+    // begin north_east_down
+    const Eigen::Matrix3d world{{0, 1, 0}, {1, 0, 0}, {0, 0, -1}};
+    const Eigen::Matrix3d body{{1, 0, 0}, {0, -1, 0}, {0, 0, -1}};
+    const Eigen::Matrix3d rotation = world * autopilot_rotation * body.transpose();
+    // end
+    const Vector3d expected(angles[0], -angles[1], 0.5 * std::numbers::pi - angles[2]);
+    EXPECT_TRUE(IsNear(rotation, FromRollPitchYaw(expected), 1e-14));
+  }
+}
+
 TEST(PosesTest, PartialDerivativesOfTheJacobian) {
   const auto [model, q, v, a] = Arm();
   axode::Kinematics<0> kinematics(model);

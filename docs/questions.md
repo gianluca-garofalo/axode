@@ -418,6 +418,33 @@ const Vector3d up = rotation * accelerometer.normalized();
 rotation = axode::Exp(0.01 * up.cross(Vector3d::UnitZ())) * rotation;  // 1 % of the deviation
 ```
 
+### My data uses other axes, such as those of Unity, or north, east and down
+
+Write the axes of the data into the columns of a matrix, and multiply the rotation by it from both sides.
+For example, x points to the right, y up and z to the front in Unity, and we want x to the front, y to the
+left and z up:
+
+```cpp
+// Right, up and front, the axes of Unity, in terms of front, left and up
+const Eigen::Matrix3d axes{{0, 0, 1}, {-1, 0, 0}, {0, 1, 0}};
+const Eigen::Matrix3d rotation = axes * unity_rotation * axes.transpose();
+const Vector3d position = axes * unity_position;
+// The determinant is -1 between left-handed and right-handed axes: turns change their sign
+const Vector3d angular_velocity = axes.determinant() * axes * unity_angular_velocity;
+```
+
+The axes of the world and those of the body can also change in different ways. Autopilots count to the
+north, east and down, with the axes of the body to the front, right and down. ROS counts to the east, north
+and up, with the axes of the body to the front, left and up:
+
+```cpp
+const Eigen::Matrix3d world{{0, 1, 0}, {1, 0, 0}, {0, 0, -1}};
+const Eigen::Matrix3d body{{1, 0, 0}, {0, -1, 0}, {0, 0, -1}};
+const Eigen::Matrix3d rotation = world * autopilot_rotation * body.transpose();
+```
+
+Here, `world` belongs to positions, and `body` to what a sensor on the body measures.
+
 ## Robots with a free base
 
 ### Why does `q` have one entry more than `v`?
