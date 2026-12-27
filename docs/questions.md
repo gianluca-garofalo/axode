@@ -437,8 +437,9 @@ Divided by the time between both, `turn` is the mean angular velocity. The diffe
 or of their Euler angles is not: the quaternions `q` and `-q` stand for the same orientation, and a yaw of
 179° is close to one of -179°.
 
-`MeanPose` is the mean of several orientations, and `Eigen::Quaterniond::FromTwoVectors(from, to)` the
-smallest turn from one direction to another one.
+`MeanPose` is the mean of several orientations, and
+`Eigen::Quaterniond::FromTwoVectors(from, to).normalized()` the smallest turn from one direction to another
+one. Without `normalized()`, it is less exact for directions that are almost opposite.
 
 ### How do I integrate the angular velocity of a gyroscope?
 
@@ -690,8 +691,9 @@ the search ends next to the point:
 // The line from the camera to the point, as the z axis of a frame that the camera sees turning
 const Vector3d line = point - camera.pose.translation();
 const Matrix3d to_camera = camera.pose.linear().transpose();
-sight.pose.linear() =
-    Eigen::Quaterniond::FromTwoVectors(Vector3d::UnitZ(), to_camera * line).toRotationMatrix();
+sight.pose.linear() = Eigen::Quaterniond::FromTwoVectors(Vector3d::UnitZ(), to_camera * line)
+                          .normalized()
+                          .toRotationMatrix();
 sight.jacobian.bottomRows<3>() =
     -to_camera * (camera.jacobian.bottomRows<3>() +
                   axode::Skew(line) * camera.jacobian.topRows<3>() / line.squaredNorm());

@@ -416,8 +416,9 @@ TEST(InverseKinematicsTest, CameraLooksAtAPoint) {
     // The line from the camera to the point, as the z axis of a frame that the camera sees turning
     const Vector3d line = point - camera.pose.translation();
     const Matrix3d to_camera = camera.pose.linear().transpose();
-    sight.pose.linear() =
-        Eigen::Quaterniond::FromTwoVectors(Vector3d::UnitZ(), to_camera * line).toRotationMatrix();
+    sight.pose.linear() = Eigen::Quaterniond::FromTwoVectors(Vector3d::UnitZ(), to_camera * line)
+                              .normalized()
+                              .toRotationMatrix();
     sight.jacobian.bottomRows<3>() =
         -to_camera * (camera.jacobian.bottomRows<3>() +
                       axode::Skew(line) * camera.jacobian.topRows<3>() / line.squaredNorm());
