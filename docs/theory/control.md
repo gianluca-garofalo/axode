@@ -139,6 +139,9 @@ At rest, the springs balance gravity, $K (\theta - q) = g(q)$. For given positio
 formula for those of the motors (`MotorPositions`). For given positions of the motors, the iteration
 $q \leftarrow \theta - K^{-1} g(q)$ converges if the springs are stiff enough (`JointPositionsAtRest`).
 
+A PD controller can hold the joints if it uses the positions and velocities of the motors, with $g(q_d)$ in
+addition. With those of the joints and without dampers, it is unstable for all gains.
+
 `ControlElasticEnergy` lets the joints swing about this equilibrium $\bar q(\theta)$ with a desired energy.
 The energy $H$ is measured from there, so that $\dot H = (\tau - g(\bar q))^T \dot\theta$ without dampers. With
 $\tilde H = H - H_d$ and
