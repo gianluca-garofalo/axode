@@ -479,6 +479,23 @@ TrackDirection(sight, Vector3d::UnitZ(), overdot::Constant(Vector3d(0.0, 0.0, 1.
 
 Here, `camera` is a `FrameMotion<0>` whose z axis points forward, and `sight` a `MovingFrame<0>`.
 
+### What if the goal is out of reach?
+
+Then the search above jumps around the closest configuration. With more damping, it comes to rest there in
+most cases, and its last `q` is the result:
+
+```cpp
+a.diagonal().array() += 1e-9 + 0.5 * error.norm();
+```
+
+All goals that are within reach then take about twice as many steps.
+
+### How does a robot with a free base reach goals for its feet and hands?
+
+Give `task` six rows for each of them, and call `TrackPose` for all. `q` has one entry more than the step
+here, so `model.Integrate(q, step, 1.0, q)` takes the place of the sum. Only the joints behind the base can
+have limits, which are the last `model.nv() - 6` entries.
+
 ### How do I consider limits, obstacles or several goals at once?
 
 With a solver for quadratic programs, which finds the best velocities or accelerations in every cycle.

@@ -15,6 +15,7 @@
 #include <axode/robot/frame_motion.h>
 #include <axode/robot/inertia.h>
 #include <axode/robot/inverse_dynamics.h>
+#include <axode/robot/joint.h>
 #include <axode/robot/kinematics.h>
 #include <axode/robot/model_operations.h>
 #include <axode/robot/robot_builder.h>
@@ -33,10 +34,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <numbers>
 #include <optional>
 #include <random>
+#include <string>
+#include <vector>
 
 namespace {
 
@@ -106,6 +111,73 @@ TEST(InverseKinematicsTest, Pose) {
   axode::Pose<double> too_far = axode::Pose<double>::Identity();
   too_far.translation() = Vector3d(2.0, 0.0, 0.0);
   EXPECT_FALSE(FindConfiguration(model, hand, too_far, start));
+}
+
+// The step for a goal that is out of reach has to be small enough for the curvature of the motion:
+// https://stackoverflow.com/questions/21373012
+TEST(InverseKinematicsTest, GoalOutOfReach) {
+  const axode::RobotModel model = Arm().model;
+  axode::Kinematics<0> kinematics(model);
+  axode::FrameMotion<0> motion(model, "hand");
+  axode::TrackingTask<0> task(3, model.nv());
+  const Vector3d shoulder(0.0, 0.0, 0.3);
+  const Vector3d direction = Vector3d(1.0, -2.0, 1.5).normalized();
+  VectorXd q = VectorXd::Constant(7, 0.3);
+  for (int i = 0; i < 100; ++i) {
+    kinematics.Update(q);
+    motion.Update(kinematics);
+    task.Clear();
+    TrackPoint(motion, overdot::Constant(Vector3d(shoulder + 2.0 * direction)), task);
+    const VectorXd error = task.error();
+    const MatrixXd j = task.jacobian();
+    MatrixXd a = j * j.transpose();
+    // begin out_of_reach
+    a.diagonal().array() += 1e-9 + 0.5 * error.norm();
+    // end
+    const VectorXd step = -j.transpose() * a.llt().solve(error);
+    q += step * std::min(1.0, 0.5 / step.cwiseAbs().maxCoeff());
+  }
+  // The arm points at the goal, and the parts behind its shoulder are 0.88 m long
+  EXPECT_TRUE(IsNear(motion.pose.translation(), shoulder + 0.88 * direction, 1e-8));
+}
+
+TEST(InverseKinematicsTest, RobotWithAFreeBase) {
+  const axode::RobotModel model =
+      axode::LoadUrdf("humanoid.urdf", {.root_joint = axode::Joint::Free()});
+  const std::array names = {"pelvis", "left_foot", "right_foot"};
+  axode::Kinematics<0> kinematics(model);
+  axode::TrackingTask<0> task(18, model.nv());
+  VectorXd start = model.NeutralConfiguration();
+  for (const std::string side : {"left_", "right_"}) {
+    model.SetJointPosition(side + "hip_pitch", -0.5, start);
+    model.SetJointPosition(side + "knee", 1.0, start);
+    model.SetJointPosition(side + "ankle_pitch", -0.5, start);
+  }
+  // The pelvis moves and turns, and the feet stay on the ground
+  const VectorXd motion = VectorXd::Unit(model.nv(), 0) * 0.05 -
+                          VectorXd::Unit(model.nv(), 2) * 0.1 + VectorXd::Unit(model.nv(), 5) * 0.2;
+  VectorXd elsewhere = start;
+  model.Integrate(start, motion, 1.0, elsewhere);
+  std::vector<axode::Pose<double>> goals;
+  for (const std::string name : names) {
+    kinematics.Update(name == "pelvis" ? elsewhere : start);
+    goals.push_back(kinematics.PoseOf(model.FindFrame(name)));
+  }
+  VectorXd q = start;
+  for (int i = 0; i < 10; ++i) {
+    kinematics.Update(q);
+    task.Clear();
+    for (std::size_t k = 0; k < names.size(); ++k) {
+      axode::FrameMotion<0> frame(model, names[k]);
+      frame.Update(kinematics);
+      TrackPose(frame, overdot::Constant(goals[k]), task);
+    }
+    const MatrixXd j = task.jacobian();
+    const VectorXd step = -j.completeOrthogonalDecomposition().solve(VectorXd(task.error()));
+    model.Integrate(q, step, 1.0, q);
+  }
+  EXPECT_LT(task.error().norm(), 1e-12);
+  EXPECT_TRUE(IsNear(q.head<7>(), elsewhere.head<7>(), 1e-12));
 }
 
 TEST(InverseKinematicsTest, PointAndDirection) {
