@@ -221,6 +221,7 @@ class RobotModel {
   // for another one afterwards
   RobotModel(const RobotModel&) = default;
   RobotModel& operator=(const RobotModel&) = default;
+  ~RobotModel() = default;
 
   /// Whether one is a copy of the other. Models that were made independently of each other differ,
   /// even if they describe the same robot.
