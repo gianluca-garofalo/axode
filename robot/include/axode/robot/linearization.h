@@ -104,6 +104,9 @@ class Linearization {
 /// const Eigen::MatrixXd& a = system.state_matrix();
 /// @endcode
 ///
+/// The model does not know the motors, dampers and springs of the joints. If they add
+/// `δτ = T δu - k δq - d δv` for the inputs `u`, the matrices are `A - B [k, d]` and `B T`.
+///
 /// All memory is allocated by the constructor, so `Update` can be used in a real-time loop.
 class StateSpace {
  public:

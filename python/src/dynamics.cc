@@ -222,7 +222,11 @@ motion needs::
     # In every cycle
     linearization.update(kinematics)
     system.update(linearization)
-    A, B = system.state_matrix, system.input_matrix)")
+    A, B = system.state_matrix, system.input_matrix
+
+The model does not know the motors, dampers and springs of the joints. If they add
+``u = T @ w - k @ δq - d @ δv`` for the inputs ``w``, the matrices are ``A - B @ np.hstack([k, d])``
+and ``B @ T``.)")
       .def(
           "__init__", [](StateSpace* self, std::uint32_t nv) { new (self) StateSpace(nv); }, "nv"_a,
           "For a robot with ``nv`` degrees of freedom. Both matrices are zero until the first "
