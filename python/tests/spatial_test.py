@@ -66,10 +66,28 @@ def test_mirrored_frames_are_no_rotations(name):
         for argument in (matrix, overdot.constant(matrix)):
             with pytest.raises(ValueError, match="right-handed"):
                 getattr(axode, name)(argument)
-    mirrored = POSE * [1, -1, 1, 1]
-    for function in (axode.log, axode.pose_error):
-        with pytest.raises(ValueError, match="right-handed"):
-            function(mirrored)
+    with pytest.raises(ValueError, match="right-handed"):
+        axode.log(POSE * [1, -1, 1, 1])
+
+
+# One number that was typed wrongly: https://robotics.stackexchange.com/questions/12103
+def test_wrong_poses_are_named():
+    wrong = POSE.copy()
+    wrong[0, 1] += 0.1
+    for kind in (np.array, overdot.constant):
+        for function, *others in [
+            (axode.adjoint,),
+            (axode.compose, POSE),
+            (axode.inverse,),
+            (axode.map_point, VECTOR),
+            (axode.map_twist, TWIST),
+            (axode.map_wrench, TWIST),
+            (axode.pose_error,),
+        ]:
+            with pytest.raises(ValueError, match="no rigid transformation"):
+                function(kind(wrong), *map(kind, others))
+        with pytest.raises(ValueError, match="bc is no rigid transformation"):
+            axode.compose(kind(POSE), kind(wrong))
 
 
 def test_make_pose_with_derivatives():

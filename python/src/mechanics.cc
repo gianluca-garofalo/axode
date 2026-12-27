@@ -169,7 +169,12 @@ its rate is unknown, take the difference to the previous cycle, divided by the t
       "compose",
       [](const AnyArray& ab, const AnyArray& bc) -> AnyResult {
         return {overdot::python::Call<Isometry3d, Isometry3d>(
-            [](const auto& a, const auto& b) { return Compose(a, b); }, ab, bc)};
+            [](const auto& a, const auto& b) {
+              RequireRigid(a, "ab");
+              RequireRigid(b, "bc");
+              return Compose(a, b);
+            },
+            ab, bc)};
       },
       "ab"_a, "bc"_a, "The product ``H_ab @ H_bc`` of two poses.");
   m.def(
@@ -186,6 +191,7 @@ its rate is unknown, take the difference to the previous cycle, divided by the t
       [](const AnyArray& ab) -> AnyResult {
         return {overdot::python::Call<Isometry3d>(
             [](const auto& pose) {
+              RequireRigid(pose, "ab");
               return std::decay_t<decltype(pose)>(pose.inverse(Eigen::Isometry));
             },
             ab)};

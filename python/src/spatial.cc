@@ -238,6 +238,7 @@ void AddPoses(nb::module_& m) {
       "\n"
       "All poses have the same weight if no weights are given.");
   m.def("map_point", ForPython<Isometry3d, Vector3d>([](const auto& pose, const auto& point) {
+          RequireRigid(pose, "pose");
           return MapPoint(pose, point);
         }),
         "pose"_a, "point"_a,
@@ -245,17 +246,23 @@ void AddPoses(nb::module_& m) {
         "\n"
         "For a direction or a velocity, which has no place, use ``pose[:3, :3] @ v`` instead.");
   m.def("map_twist", ForPython<Isometry3d, Twist>([](const auto& pose, const auto& twist) {
+          RequireRigid(pose, "pose");
           return MapTwist(pose, twist);
         }),
         "pose"_a, "twist"_a,
         "Twist ``[v, omega]`` in the coordinates of a from the one in b, for the pose ``H_ab``.");
   m.def("map_wrench", ForPython<Isometry3d, Twist>([](const auto& pose, const auto& wrench) {
+          RequireRigid(pose, "pose");
           return MapWrench(pose, wrench);
         }),
         "pose"_a, "wrench"_a,
         "Wrench ``[f, n]`` in the coordinates of a from the one in b, for the pose ``H_ab``. This "
         "does not change the power.");
-  m.def("adjoint", ForPython<Isometry3d>([](const auto& pose) { return Adjoint(pose); }), "pose"_a,
+  m.def("adjoint", ForPython<Isometry3d>([](const auto& pose) {
+          RequireRigid(pose, "pose");
+          return Adjoint(pose);
+        }),
+        "pose"_a,
         "The matrix of ``map_twist``: ``adjoint(H) @ V == map_twist(H, V)``. The one of "
         "``map_wrench`` is ``adjoint(inverse(H)).T``.\n"
         "\n"
@@ -271,7 +278,7 @@ void AddPoses(nb::module_& m) {
         "For the rotation ``R_d.T @ R`` of a frame with respect to a desired one, it is the "
         "gradient of the energy ``4 * (1 - cos(angle / 2))``.");
   m.def("pose_error", ForPython<Isometry3d>([](const auto& pose) {
-          RequireRightHanded(pose.linear());
+          RequireRigid(pose, "pose");
           return PoseError(pose);
         }),
         "pose"_a,

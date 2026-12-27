@@ -85,16 +85,16 @@ inline void RequireRigid(const Eigen::Isometry3d& pose, const char* name) {
                               "have to be orthogonal unit vectors that form a right-handed frame";
   throw nb::value_error(message.c_str());
 }
+template <int kOrder>
+void RequireRigid(const Pose<overdot::Number<kOrder>>& pose, const char* name) {
+  RequireRigid(Value(pose), name);
+}
 
 /// A pose from an argument that has to know at least `kOrder` derivatives.
 template <int kOrder>
 [[nodiscard]] PoseWith<kOrder> PoseFromPython(const AnyArray& x, const char* name) {
   const PoseWith<kOrder> pose = FromPython<Eigen::Isometry3d, kOrder>(x, name);
-  if constexpr (kOrder == 0) {
-    RequireRigid(pose, name);
-  } else {
-    RequireRigid(Value(pose), name);
-  }
+  RequireRigid(pose, name);
   return pose;
 }
 
