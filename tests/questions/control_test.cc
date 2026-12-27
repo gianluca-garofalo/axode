@@ -398,6 +398,36 @@ TEST(InverseKinematicsTest, JointVelocitiesOfARedundantArm) {
   }
 }
 
+TEST(InverseKinematicsTest, SingularConfiguration) {
+  auto [model, q, unused_v, a] = Arm();
+  axode::Kinematics<0> kinematics(model);
+  axode::FrameMotion<0> hand(model, "hand");
+  for (const double elbow : {1.2, 0.01, 0.0}) {
+    q[3] = elbow;
+    kinematics.Update(q);
+    hand.Update(kinematics);
+    // begin singular_configuration
+    const Eigen::JacobiSVD<MatrixXd> svd(hand.jacobian, Eigen::ComputeThinU);
+    const double smallest = svd.singularValues().tail<1>().value();
+    const axode::Vector6<double> direction = svd.matrixU().rightCols<1>();
+    // end
+    if (elbow > 0.0) {
+      const VectorXd v = hand.jacobian.completeOrthogonalDecomposition().solve(direction);
+      EXPECT_NEAR(v.norm() * smallest, 1.0, 1e-10);
+      continue;
+    }
+    // The arm is stretched out. No joint moves the hand in this direction, which is that of a force
+    // along the line from the shoulder to the wrist
+    EXPECT_LT(smallest, 1e-14);
+    EXPECT_LT((hand.jacobian.transpose() * direction).norm(), 1e-14);
+    const Vector3d shoulder = kinematics.PoseOf(model.FindFrame("link2")).translation();
+    const Vector3d wrist = kinematics.PoseOf(model.FindFrame("link6")).translation();
+    const Vector3d force = direction.head<3>();
+    EXPECT_LT(force.cross(wrist - shoulder).norm(), 1e-14);
+    EXPECT_TRUE(IsNear(direction.tail<3>(), (wrist - hand.pose.translation()).cross(force), 1e-14));
+  }
+}
+
 /// Lets an arm with a spring at its hand carry a load of one kilogram. Returns how far the hand
 /// rests above its goal.
 double HeightAboveGoal(bool model_contains_load, double integral_rate) {

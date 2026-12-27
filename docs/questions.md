@@ -698,6 +698,21 @@ These are the velocities closest to `preferred` that move the hand as wanted. If
 hand stands still, and only the elbow moves. Close to a singular configuration, velocities become huge. The
 damping in the inverse kinematics above avoids that.
 
+### How do I recognize a singular configuration?
+
+In such a configuration, the hand cannot move in every direction, for example because the arm is stretched
+out. The smallest singular value of the Jacobian is zero then, and its vector is the direction that is lost:
+
+```cpp
+const Eigen::JacobiSVD<MatrixXd> svd(hand.jacobian, Eigen::ComputeThinU);
+const double smallest = svd.singularValues().tail<1>().value();
+const axode::Vector6<double> direction = svd.matrixU().rightCols<1>();
+```
+
+`direction` is a velocity `[ṗ; ω]`. Close to a singular configuration, the joints need velocities of the size
+`1 / smallest` for it. These numbers depend on the unit of length. If only the position of the hand matters,
+take the first three rows of the Jacobian.
+
 ## Torques and forces
 
 ### Which torques does the robot need?
