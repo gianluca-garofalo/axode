@@ -424,6 +424,8 @@ are not roll, pitch and yaw.
 // and its length is the angle, which is at most half a turn
 const Vector3d turn = axode::Log(second * first.transpose());
 const double angle = turn.norm();
+// The next orientation on the way there, if one step turns by at most `max_step`
+const Eigen::Matrix3d next = axode::Exp(std::min(1.0, max_step / angle) * turn) * first;
 // The same turn along the axes of the first orientation instead of those of the world
 const Vector3d along_own_axes = axode::Log(first.transpose() * second);
 // Only the part about the axis of a joint, a unit vector seen from the first orientation
