@@ -602,8 +602,8 @@ std::optional<VectorXd> FindConfiguration(const axode::RobotModel& model, const 
 ```
 
 The result depends on the start. For a path, begin with the solution for the point before, so that the
-arm does not jump. Otherwise, the middle of the limits is a good place. If the search finds nothing, others
-can succeed:
+arm does not jump. Otherwise, the middle of the limits is a good place, or zero for joints without limits. If
+the search finds nothing, others can succeed:
 
 ```cpp
 std::optional<VectorXd> q = FindConfiguration(model, hand, goal, start);
