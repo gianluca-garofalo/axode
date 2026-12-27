@@ -17,7 +17,7 @@ The names and the order of the arguments are the same, in the style that is usua
 | `model.TotalMass()` | `model.total_mass()`: what begins with a capital letter is a function |
 | `Joint::Type::kFree` | `Joint.Type.FREE` |
 | `Eigen::Isometry3d` | a 4 x 4 array; `make_pose(position, rotation)`, `inverse(pose)` |
-| `Eigen::Quaterniond` | an array `[w, x, y, z]`; `rotation_from_quaternion` |
+| `Eigen::Quaterniond` | an array `[w, x, y, z]`; `rotation_from_quaternion`. A `Rotation` of SciPy ends with `w`: use its `as_matrix()` instead |
 | `model.Integrate(q, v, duration, result);` | `result = model.integrate(q, v, duration)` |
 | `model.SetJointPosition("elbow", 0.5, q);` | `model.set_joint_position("elbow", 0.5, q)`, which also changes the array `q` |
 | `AddExternalWrench(kinematics, frame, wrench, torques);` | `torques = torques + external_torques(kinematics, frame, wrench)` |
