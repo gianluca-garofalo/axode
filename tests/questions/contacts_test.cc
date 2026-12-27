@@ -2,6 +2,7 @@
 // "end".
 #include "test_support/is_near.h"
 
+#include <axode/control/contact.h>
 #include <axode/control/linear_constraints.h>
 #include <axode/control/rolling.h>
 #include <axode/mechanics/constrained_motion.h>
@@ -30,6 +31,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -44,7 +46,7 @@ using overdot::Derivative;
 using overdot::Value;
 using test_support::IsNear;
 
-/// A humanoid robot that stands still with bent knees.
+/// A humanoid robot that stands still with bent knees and leans to one side.
 class StandingRobotTest : public testing::Test {
  protected:
   StandingRobotTest() {
@@ -52,6 +54,8 @@ class StandingRobotTest : public testing::Test {
       model_.SetJointPosition(side + "hip_pitch", -0.3, q_);
       model_.SetJointPosition(side + "knee", 0.6, q_);
       model_.SetJointPosition(side + "ankle_pitch", -0.3, q_);
+      model_.SetJointPosition(side + "hip_roll", 0.1, q_);
+      model_.SetJointPosition(side + "ankle_roll", -0.1, q_);
     }
     axode::Kinematics<1> kinematics(model_);
     kinematics.Update(q_, VectorXd::Zero(model_.nv()));
@@ -78,13 +82,25 @@ TEST_F(StandingRobotTest, TorquesAndContactForces) {
   MatrixXd effect(nv, num_motors + 12);    // of the motors and of the wrenches at both feet
   effect << MatrixXd::Identity(nv, nv).rightCols(num_motors), Value(left_foot.jacobian).transpose(),
       Value(right_foot.jacobian).transpose();
+  VectorXd cost = VectorXd::Ones(num_motors + 12);
+  cost.segment(num_motors + 3, 3).setConstant(100.0);  // of the moments, which could tip the feet
+  cost.tail(3).setConstant(100.0);
+  const MatrixXd scaled = effect * cost.cwiseInverse().asDiagonal();
   const VectorXd smallest =
-      effect.completeOrthogonalDecomposition().solve(equation.gravity_torques);
+      scaled.completeOrthogonalDecomposition().solve(equation.gravity_torques).cwiseQuotient(cost);
   const VectorXd torques = smallest.head(num_motors);
   const VectorXd wrenches = smallest.tail(12);  // [f; n] of the left foot, then of the right one
   // end
   EXPECT_TRUE(IsNear(wrenches.segment<3>(0) + wrenches.segment<3>(6),
                      Vector3d(0.0, 0.0, 9.81 * model_.TotalMass()), 1e-10));
+  // Both feet push near the middle of their soles, although one of them carries far more than the
+  // other: https://robotics.stackexchange.com/questions/2062
+  for (const Eigen::Index foot : {0, 6}) {
+    const std::optional<Vector3d> center = axode::ZeroMomentPoint(wrenches.segment<6>(foot));
+    ASSERT_TRUE(center);
+    EXPECT_LT(std::abs(center->y()), 0.005);  // the soles are 0.09 m wide
+    EXPECT_GT(wrenches[foot + 2], 80.0);
+  }
   // begin forces_of_torques
   overdot::MatrixX<1> feet(12, nv);
   feet << left_foot.jacobian, right_foot.jacobian;

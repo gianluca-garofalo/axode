@@ -883,22 +883,27 @@ A frequent mistake is to use half of `dM/dt`, which is only the first part of th
 
 ### Which torques and contact forces hold a standing robot?
 
-There are many solutions. These are the smallest ones. `left_foot` and `right_foot` are the
-`FrameMotion<1>` of the feet:
+There are many solutions. This one is small, above all in the moments at the feet. `left_foot` and
+`right_foot` are the `FrameMotion<1>` of the feet:
 
 ```cpp
 const Eigen::Index num_motors = nv - 6;  // the first six velocities are those of the free base
 MatrixXd effect(nv, num_motors + 12);    // of the motors and of the wrenches at both feet
 effect << MatrixXd::Identity(nv, nv).rightCols(num_motors), Value(left_foot.jacobian).transpose(),
     Value(right_foot.jacobian).transpose();
+VectorXd cost = VectorXd::Ones(num_motors + 12);
+cost.segment(num_motors + 3, 3).setConstant(100.0);  // of the moments, which could tip the feet
+cost.tail(3).setConstant(100.0);
+const MatrixXd scaled = effect * cost.cwiseInverse().asDiagonal();
 const VectorXd smallest =
-    effect.completeOrthogonalDecomposition().solve(equation.gravity_torques);
+    scaled.completeOrthogonalDecomposition().solve(equation.gravity_torques).cwiseQuotient(cost);
 const VectorXd torques = smallest.head(num_motors);
 const VectorXd wrenches = smallest.tail(12);  // [f; n] of the left foot, then of the right one
 ```
 
-This solution does not know that a foot can only push, and that it can slip. `LimitContactForce` turns both
-into constraints for a solver. If the torques are given, there is only one answer:
+This solution does not know that a foot can only push, that it can slip, and that it tips if the
+`ZeroMomentPoint` of its wrench is outside of the sole. `LimitContactForce` turns the first two into
+constraints for a solver. If the torques are given, there is only one answer:
 
 ```cpp
 overdot::MatrixX<1> feet(12, nv);
