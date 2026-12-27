@@ -57,6 +57,21 @@ def test_rounded_rotation():
     np.testing.assert_allclose(pose[:3, :3], ROTATION, atol=2e-3)
 
 
+# A sign that was wrong in the wanted orientation: https://robotics.stackexchange.com/questions/24480.
+# Others return an angle without any notice: https://github.com/scipy/scipy/issues/17324
+@pytest.mark.parametrize("name", ["log", "quaternion_from_rotation", "rotation_error"])
+def test_mirrored_frames_are_no_rotations(name):
+    exchanged = ROTATION[:, [1, 0, 2]]
+    for matrix in (ROTATION * [1, 1, -1], exchanged, np.zeros((3, 3)), np.full((3, 3), np.nan)):
+        for argument in (matrix, overdot.constant(matrix)):
+            with pytest.raises(ValueError, match="right-handed"):
+                getattr(axode, name)(argument)
+    mirrored = POSE * [1, -1, 1, 1]
+    for function in (axode.log, axode.pose_error):
+        with pytest.raises(ValueError, match="right-handed"):
+            function(mirrored)
+
+
 def test_make_pose_with_derivatives():
     position = overdot.with_derivatives([1, 2, 3], [4, 5, 6])
     pose = axode.make_pose(position, overdot.constant(ROTATION))

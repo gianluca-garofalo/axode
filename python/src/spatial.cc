@@ -51,6 +51,17 @@ Eigen::Vector4<Scalar> FromQuaternion(const Eigen::Quaternion<Scalar>& q) {
   return {q.w(), q.x(), q.y(), q.z()};
 }
 
+/// Raises an error if a matrix is mirrored, because the formulas for rotations would return
+/// something without any notice. Lost digits are no reason, since `Log` helps to repair them.
+template <typename Matrix>
+void RequireRightHanded(const Matrix& rotation) {
+  if (!(rotation.determinant() > 0.0)) {  // also if an entry is NaN
+    throw nb::value_error(
+        "the matrix is no rotation: its columns have to form a right-handed frame, but its "
+        "determinant is not positive");
+  }
+}
+
 void AddRotations(nb::module_& m) {
   m.def(
       "angular_velocity",
@@ -98,6 +109,7 @@ void AddRotations(nb::module_& m) {
         "q"_a, "Rotation matrix of the unit quaternion ``[w, x, y, z]``.");
   m.def("quaternion_from_rotation", ForPython<Matrix3d>([](const auto& rotation) {
           using Scalar = typename std::decay_t<decltype(rotation)>::Scalar;
+          RequireRightHanded(rotation);
           return FromQuaternion(Eigen::Quaternion<Scalar>(rotation));
         }),
         "rotation"_a, "Unit quaternion ``[w, x, y, z]`` of a rotation matrix.");
@@ -169,8 +181,16 @@ void AddPoses(nb::module_& m) {
   m.def(
       "log",
       [](const AnyArray& x) -> AnyResult {
-        const auto log = [](const auto& y) { return Log(y); };
-        return nb::len(x.object) == 4 ? ForPython<Isometry3d>(log)(x) : ForPython<Matrix3d>(log)(x);
+        if (nb::len(x.object) == 4) {
+          return ForPython<Isometry3d>([](const auto& pose) {
+            RequireRightHanded(pose.linear());
+            return Log(pose);
+          })(x);
+        }
+        return ForPython<Matrix3d>([](const auto& rotation) {
+          RequireRightHanded(rotation);
+          return Log(rotation);
+        })(x);
       },
       "x"_a,
       "The inverse of ``exp``: the rotation vector of a rotation matrix, or the twist of a pose, "
@@ -241,14 +261,19 @@ void AddPoses(nb::module_& m) {
         "\n"
         "If the twist is uncertain, its covariance ``C`` in b becomes ``A @ C @ A.T`` in a, for "
         "``A = adjoint(H)``.");
-  m.def("rotation_error",
-        ForPython<Matrix3d>([](const auto& rotation) { return RotationError(rotation); }),
+  m.def("rotation_error", ForPython<Matrix3d>([](const auto& rotation) {
+          RequireRightHanded(rotation);
+          return RotationError(rotation);
+        }),
         "rotation"_a,
         "Deviation of a rotation from the identity: ``2 * sin(angle / 2) * axis``.\n"
         "\n"
         "For the rotation ``R_d.T @ R`` of a frame with respect to a desired one, it is the "
         "gradient of the energy ``4 * (1 - cos(angle / 2))``.");
-  m.def("pose_error", ForPython<Isometry3d>([](const auto& pose) { return PoseError(pose); }),
+  m.def("pose_error", ForPython<Isometry3d>([](const auto& pose) {
+          RequireRightHanded(pose.linear());
+          return PoseError(pose);
+        }),
         "pose"_a,
         "Deviation of a pose from the identity: ``[R.T @ p, rotation_error(R)]`` for the position "
         "``p`` and the rotation ``R``.\n"
