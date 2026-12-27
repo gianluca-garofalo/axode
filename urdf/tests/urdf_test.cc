@@ -420,6 +420,14 @@ TEST(UrdfTest, InstructionsForXacroAreRejected) {
             "URDF, line 2: <xacro:steel> " + advice);
   EXPECT_EQ(MessageForJoint("revolute", "<xacro:limits/>"),
             "URDF, line 4: <xacro:limits> " + advice);
+  // A file without other instructions: https://robotics.stackexchange.com/questions/77221
+  EXPECT_EQ(
+      MessageForJoint("revolute", "<limit upper=\"${pi / 2}\"/>"),
+      "URDF, line 4: <limit> has the attribute 'upper' with the value '${pi / 2}', which xacro "
+      "has to replace first");
+  EXPECT_EQ(MessageFor("<link name=\"$(arg prefix)hand\"/>"),
+            "URDF, line 2: <link> '$(arg prefix)hand' has the attribute 'name' with the value "
+            "'$(arg prefix)hand', which xacro has to replace first");
   // Not where the reader ignores everything, or in a comment
   EXPECT_EQ(MessageFor(R"(<link name="a"> <visual> <xacro:grey/> </visual> </link>
                           <!-- <xacro:arm parent="a"/> -->)"),
@@ -464,9 +472,12 @@ TEST(UrdfTest, LinksHaveToFormATree) {
     return R"(<joint name=")" + name + R"(" type="fixed"> <parent link=")" + parent +
            R"("/> <child link=")" + child + "\"/> </joint>\n";
   };
-  for (const char* const link : {"", "<link name=\"world\"/>"}) {
-    EXPECT_EQ(MessageFor(link), "URDF, line 1: <robot> 'r' has no link besides the world");
-  }
+  EXPECT_EQ(MessageFor("<link name=\"world\"/>"),
+            "URDF, line 1: <robot> 'r' has no link besides the world");
+  // The most frequent reason, which is hard to find: https://robotics.stackexchange.com/questions/82001
+  EXPECT_EQ(MessageFor(""),
+            "URDF, line 1: <robot> 'r' has no links; if xacro wrote this file, its input only "
+            "defines macros and never calls one");
   EXPECT_EQ(MessageFor("<link name=\"a\"/>\n<link name=\"a\"/>"),
             "URDF, line 3: <link> 'a' exists more than once");
   EXPECT_EQ(MessageFor(kLinks + joint("j", "a", "b")),
@@ -564,6 +575,19 @@ TEST(UrdfTest, OtherTextsAreRejected) {
   EXPECT_EQ(MessageOf([] { (void)ParseUrdf(""); }), "URDF, line 1: the text is empty");
   EXPECT_EQ(MessageOf([] { (void)ParseUrdf("arm.urdf"); }),
             "URDF, line 1: the text is no XML, but maybe the name of a file");
+}
+
+// Mistakes that people searched for: https://robotics.stackexchange.com/questions/82049,
+// https://robotics.stackexchange.com/questions/103805 and https://robotics.stackexchange.com/questions/36539
+TEST(UrdfTest, MistakesInTheXmlAreFound) {
+  const std::string advice = "> has no end, or the name at its end is another one";
+  EXPECT_EQ(MessageFor("<link name='a'>\n<visual>\n<geometry>\n</geomtry> </visual> </link>"),
+            "URDF, line 4: <geometry" + advice);
+  EXPECT_EQ(MessageFor("<gazebo>\n<camera>\n<fov>1</fov>\n<camera>\n</gazebo>"),
+            "URDF, line 5: <camera" + advice);
+  EXPECT_EQ(MessageFor("<link name='a'>\n"), "URDF, line 2: <link" + advice);
+  EXPECT_EQ(MessageFor("<link name='a'>\n</ link>"),
+            "URDF, line 3: the XML is not valid, XML_ERROR_PARSING");
 }
 
 // --- Files --------------------------------------------------------------------------------------

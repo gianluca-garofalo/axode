@@ -47,7 +47,7 @@ TEST(WithoutExceptionsTest, WritesTheMessageAndEndsTheProgram) {
                "a link or a frame has no name\n");
   EXPECT_DEATH((void)ParseUrdf("<robot>\n<link/></robot>"),
                "URDF, line 2: <link> needs the attribute 'name'\n");
-  EXPECT_DEATH((void)ParseUrdf("<robot>"), "URDF, line 1: the XML is not valid, .*\n");
+  EXPECT_DEATH((void)ParseUrdf("<robot>"), "URDF, line 1: <robot> has no end, .*\n");
   EXPECT_DEATH((void)LoadUrdf("/no/such/file"), "the file '/no/such/file' cannot be read\n");
 }
 

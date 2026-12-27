@@ -55,13 +55,28 @@ std::string Locate(const XMLElement& element) {
   internal::Throw<ModelError>(Locate(element) + message);
 }
 
+/// What is wrong with a text that is no XML.
+std::string DescribeError(const tinyxml2::XMLDocument& document) {
+  const std::string details = document.ErrorStr();  // the name of the element is only in this text
+  const std::size_t start = details.rfind("name=");
+  if (document.ErrorID() != tinyxml2::XML_ERROR_MISMATCHED_ELEMENT || start == std::string::npos) {
+    return std::string("the XML is not valid, ") + document.ErrorName();
+  }
+  return "<" + details.substr(start + 5) + "> has no end, or the name at its end is another one";
+}
+
 /// An attribute that has to exist.
 std::string ReadText(const XMLElement& element, const char* attribute) {
   const char* const text = element.Attribute(attribute);
   if (text == nullptr || *text == '\0') {
     Fail(element, std::string("needs the attribute '") + attribute + "'");
   }
-  return text;
+  const std::string value = text;
+  if (value.find("${") != std::string::npos || value.find("$(") != std::string::npos) {
+    Fail(element, std::string("has the attribute '") + attribute + "' with the value '" + value +
+                      "', which xacro has to replace first");
+  }
+  return value;
 }
 
 /// Removes the first word from a text. The result is empty if there is none.
@@ -392,12 +407,15 @@ class UrdfReader {
       if (!root.empty()) Fail(*link, "is not connected to the root link '" + root + "'");
       root = name;
     }
-    if (moved_links_.empty() && (root.empty() || root == kWorldName)) {
-      Fail(robot_, "has no link besides the world");
+    if (root.empty() && moved_links_.empty()) {
+      Fail(robot_,
+           "has no links; if xacro wrote this file, its input only defines macros and never calls "
+           "one");
     }
     if (root.empty()) {
       Fail(robot_, "has no root link, because every link is the child of a joint");
     }
+    if (root == kWorldName && moved_links_.empty()) Fail(robot_, "has no link besides the world");
     if (root == kWorldName) {
       if (options_.root_joint.nv() > 0) {
         Fail(robot_, "is fixed to the world, which contradicts UrdfOptions::root_joint");
@@ -449,8 +467,8 @@ RobotModel internal::ReadUrdf(std::string_view xml, std::string source,
   tinyxml2::XMLDocument document;
   document.SetUserData(&source);
   if (document.Parse(xml.data(), xml.size()) != tinyxml2::XML_SUCCESS) {
-    Throw<ModelError>(source + ", line " + std::to_string(document.ErrorLineNum()) +
-                      ": the XML is not valid, " + document.ErrorName());
+    Throw<ModelError>(source + ", line " + std::to_string(document.ErrorLineNum()) + ": " +
+                      DescribeError(document));
   }
   const XMLElement* const robot = document.FirstChildElement("robot");
   if (robot == nullptr) Throw<ModelError>(source + ", line 1: there is no <robot>");

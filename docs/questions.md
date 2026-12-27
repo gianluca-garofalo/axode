@@ -42,7 +42,9 @@ import xacro
 model = axode.parse_urdf(xacro.process_file("robot.urdf.xacro").toxml())
 ```
 
-`LoadUrdf` rejects a file that still contains instructions for xacro.
+`LoadUrdf` rejects a file that still contains instructions for xacro. If it finds no links although xacro has
+processed the file, the file only defines macros. Call one of them after its definition, for example with
+`<xacro:my_arm prefix="left_"/>`.
 
 There is no reader for **other formats**. Let a program that knows the format read the file, and hand its
 numbers to a `RobotBuilder`. For a model of MuJoCo with at most one hinge or slider per body, this is all
