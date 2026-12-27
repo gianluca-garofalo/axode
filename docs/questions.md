@@ -261,7 +261,8 @@ const axode::Pose<double> from_elbow =
 ```
 
 `FindFrame` knows the names of all links, not those of the joints. The frame of a joint is the one of the
-link that it moves, `model.FindJoint("joint4").id`.
+link that it moves, `model.FindJoint("joint4").id`. It lies at the joint, so the frame of the last link is not
+at its tip, which needs [a frame of its own](#the-point-that-i-need-is-not-a-frame-of-the-model).
 
 ### Which Jacobian do I get, and how do I get the other ones?
 
@@ -322,7 +323,10 @@ const axode::Vector6<double> acceleration = Derivative<1>(axode::Velocity(pose))
 ```
 
 This is what an observer in the world sees. Some libraries also offer a *spatial* acceleration, which is
-smaller by `ω × ṗ` in its first three rows. The product `J̇ v`, which many controllers need, consists of:
+smaller by `ω × ṗ` in its first three rows. An accelerometer at this frame feels gravity as well and measures
+along its own axes, so it shows `Rᵀ (p̈ - g)` with `g = model.gravity()`. A gyroscope shows `Rᵀ ω`.
+
+The product `J̇ v`, which many controllers need, consists of:
 
 ```cpp
 axode::FrameMotion<1> hand(model, "hand");
@@ -1039,7 +1043,9 @@ for (const auto& partial : hand.partials()) velocity_by_q.col(column++) = partia
 ```
 
 These derivatives are along the axes of `v`. This matters for a free base, where `q` has another size. For a
-robot at rest, `linearization.stiffness_matrix()` is the gradient of the torques of gravity.
+robot at rest, `linearization.stiffness_matrix()` is the gradient of the torques of gravity. If the torques are
+given, `a` is the acceleration that `ForwardDynamics` finds for them: with zeros instead, `A` belongs to other
+torques.
 
 ### Can I use CasADi, PyTorch or a GPU, or generate code?
 
