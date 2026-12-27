@@ -98,7 +98,7 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install "overdot @ git+https://github.com/gianluca-garofalo/overdot.git@v0.4.0"
-      - run: pip install --verbose . pytest mujoco xacro
+      - run: pip install --verbose . pytest mujoco scipy xacro
       - run: pytest python
 
   other_system:

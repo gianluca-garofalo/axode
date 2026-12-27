@@ -885,8 +885,9 @@ input_matrix.bottomRows(3) = mass.solve(n.bottomRows(2).transpose());
 ```
 
 The state consists of the distances and angles that the robot has driven, turned and tilted, and of their
-rates. Functions such as `scipy.linalg.solve_continuous_are` lead from both matrices to the gains, which are
-constants. The same works for other constraints that need no forces at rest.
+rates. The gains, which are constants, follow from both matrices
+[as for other robots](#how-do-i-balance-a-robot-with-an-lqr). The same works for other constraints that need
+no forces at rest.
 
 ### Two joints of my robot cannot move independently
 
@@ -949,7 +950,9 @@ torques = holding_torques - gain @ np.concatenate([model.difference(goal, q), v]
 ```
 
 `difference` is `q - goal` for ordinary joints, and also works for a free base, where `q` has one entry more
-than `v`. If a joint without a motor needs a torque at the goal, the robot cannot rest there.
+than `v`. If a joint without a motor needs a torque at the goal, the robot cannot rest there. For a robot on
+wheels, the linear model has to know that they roll:
+see [above](#how-do-i-balance-a-robot-on-two-wheels).
 
 ### The hand stays below its goal, or it moves up
 
