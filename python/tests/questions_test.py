@@ -263,3 +263,47 @@ def test_distances_of_other_shapes():
     steps = 1e-5 * np.eye(model.nv)
     expected = [(closest_points(q + s)[0] - closest_points(q - s)[0]) / 2e-5 for s in steps]
     np.testing.assert_allclose(gradient, expected, atol=1e-8)
+
+
+# https://stackoverflow.com/questions/61534159
+def test_balance_of_a_pole():
+    scipy = pytest.importorskip("scipy")
+    cart = axode.Inertia.from_center_of_mass(1.0, np.zeros(3), np.zeros((3, 3)))
+    tip = axode.Inertia.from_center_of_mass(0.1, [0, 0, 0.5], np.zeros((3, 3)))
+    model = (
+        axode.RobotBuilder("cart with a pole")
+        .add_link("cart", joint=axode.Joint.prismatic([1, 0, 0]), inertia=cart)
+        .add_link("pole", parent="cart", joint=axode.Joint.revolute([0, 1, 0]), inertia=tip)
+        .build()
+    )
+    goal = np.array([0.3, 0.0])  # the pole is upright
+    motors, holding_torques = [0], np.zeros(1)
+    state_weights, torque_weights = np.diag([100.0, 10.0, 1.0, 1.0]), np.eye(1)
+    # begin lqr
+    kinematics = axode.Kinematics(model, order=2)
+    linearization = axode.Linearization(model)
+    system = axode.StateSpace(model.nv)
+    zero = np.zeros(model.nv)
+    kinematics.update(goal, zero, zero)
+    linearization.update(kinematics)
+    system.update(linearization)
+    a, b = system.state_matrix, system.input_matrix[:, motors]
+    p = scipy.linalg.solve_continuous_are(a, b, state_weights, torque_weights)
+    gain = np.linalg.solve(torque_weights, b.T @ p)
+    # end
+    # The textbook formula for masses of 1 kg and 0.1 kg, and a pole of 0.5 m
+    np.testing.assert_allclose(a[2:, 1], [-0.1 * 9.81, 1.1 * 9.81 / 0.5], rtol=1e-14)
+    np.testing.assert_allclose(b[:, 0], [0, 0, 1, -1 / 0.5], rtol=1e-14)
+
+    q, v = np.array([0.0, 0.4]), np.zeros(2)
+    present = axode.Kinematics(model, order=1)
+    robot = axode.ForwardDynamics(model)
+    for _ in range(1000):
+        # begin lqr_cycle
+        torques = holding_torques - gain @ np.concatenate([model.difference(goal, q), v])
+        # end
+        present.update(q, v)
+        robot.update(present, np.array([torques[0], 0.0]))
+        v = v + 0.005 * robot.acceleration
+        q = model.integrate(q, v, 0.005)
+    np.testing.assert_allclose(q, goal, atol=1e-4)

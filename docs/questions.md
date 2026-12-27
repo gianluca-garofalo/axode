@@ -750,8 +750,8 @@ const axode::RobotModel robot = axode::LoadUrdf("humanoid.urdf");  // fixed to t
 const axode::RobotModel standing = axode::Reroot(robot, robot.FindBody("left_foot").id);
 ```
 
-Then `InverseDynamics` gives the torques as for any arm, and the `StateSpace` of a `Linearization` is what an
-LQR needs to keep the balance.
+Then `InverseDynamics` gives the torques as for any arm, and the `StateSpace` of a `Linearization` is what
+[an LQR](#how-do-i-balance-a-robot-with-an-lqr) needs to keep the balance.
 
 ### My robot has a closed chain, such as a four-bar linkage
 
@@ -900,6 +900,35 @@ This is known as computed torque. The factors are `2 w` and `w²`: then the join
 error is left after `5 / w`, here half a second. `PdPlus`, the control law of the [README](../README.md),
 gives the joints springs with a chosen stiffness in N m/rad instead if `TrackJoints` takes the place of
 `TrackPose`. This is better for a robot that touches something.
+
+### How do I balance a robot with an LQR?
+
+With the linear model of the robot at its goal, and a solver for the Riccati equation, such as the one of
+SciPy:
+
+```python
+kinematics = axode.Kinematics(model, order=2)
+linearization = axode.Linearization(model)
+system = axode.StateSpace(model.nv)
+zero = np.zeros(model.nv)
+kinematics.update(goal, zero, zero)
+linearization.update(kinematics)
+system.update(linearization)
+a, b = system.state_matrix, system.input_matrix[:, motors]
+p = scipy.linalg.solve_continuous_are(a, b, state_weights, torque_weights)
+gain = np.linalg.solve(torque_weights, b.T @ p)
+```
+
+`motors` are the places in `v` of the joints that have a motor, for example `[0]` for a cart with a pole. In
+every cycle, change the torques of the motors that [hold the robot](#which-torques-does-the-robot-need) at
+the goal:
+
+```python
+torques = holding_torques - gain @ np.concatenate([model.difference(goal, q), v])
+```
+
+`difference` is `q - goal` for ordinary joints, and also works for a free base, where `q` has one entry more
+than `v`. If a joint without a motor needs a torque at the goal, the robot cannot rest there.
 
 ### The hand stays below its goal, or it moves up
 
