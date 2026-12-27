@@ -314,7 +314,9 @@ void AddPoses(nb::module_& m) {
         "``p`` and the rotation ``R``.\n"
         "\n"
         "For the pose ``inverse(H_d) @ H`` of a frame with respect to a desired one, both parts "
-        "are given along the axes of the frame itself.");
+        "are given along the axes of the frame itself. A control law of your own needs the "
+        "Jacobian along the same axes, ``body_jacobian``. With another one, the frame can turn "
+        "away from its goal.");
 }
 
 void AddTwists(nb::module_& m) {

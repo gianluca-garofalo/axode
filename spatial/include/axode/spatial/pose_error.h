@@ -39,7 +39,8 @@ template <typename Derived>
 ///
 /// For the pose `Hd⁻¹ H` of a frame with respect to a desired one, both parts are given along the
 /// axes of the frame itself. The error changes with the `BodyTwist` of this pose, and it is the
-/// gradient of `½ |p|² + 4 (1 - cos(θ/2))`.
+/// gradient of `½ |p|² + 4 (1 - cos(θ/2))`. A control law of your own needs the Jacobian along the
+/// same axes, `BodyJacobian`. With another one, the frame can turn away from its goal.
 template <typename Scalar>
 [[nodiscard]] Vector6<Scalar> PoseError(const Pose<Scalar>& pose) {
   Vector6<Scalar> error;
