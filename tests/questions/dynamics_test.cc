@@ -152,42 +152,51 @@ TEST(DynamicsTest, SimulationWithFriction) {
   EXPECT_TRUE(IsNear(coarse, 2.0 * fine, 5e-4));
 }
 
-TEST(DynamicsTest, StrongDamping) {
+TEST(DynamicsTest, StrongDampingAndStiffSprings) {
   const axode::RobotModel model = Arm().model;
+  const VectorXd rest = Arm().q;
   const VectorXd torques = VectorXd::Constant(7, 0.5);
   const VectorXd damping = VectorXd::Constant(7, 5.0);
   const double time_step = 1e-3;
   axode::Kinematics<1> kinematics(model);
   axode::DynamicMatrices dynamics(model);
   axode::ForwardDynamics forward_dynamics(model);
-  VectorXd q = Arm().q;
-  VectorXd v = VectorXd::Zero(7);
-  for (int i = 0; i < 1000; ++i) {
-    kinematics.Update(q, v);
-    dynamics.Update(kinematics);
-    const axode::EquationOfMotion<>& equation = dynamics.equation_of_motion();
-    // begin implicit_damping
-    MatrixXd mass_matrix = equation.mass_matrix;
-    mass_matrix.diagonal() += time_step * damping;
-    const VectorXd acceleration =
-        mass_matrix.llt().solve(torques - equation.coriolis_matrix * v - equation.gravity_torques -
-                                damping.cwiseProduct(v));
-    // end
-    v += time_step * acceleration;
-    model.Integrate(q, v, time_step, q);
-  }
-  EXPECT_LT(v.norm(), 10.0);
+  const axode::EquationOfMotion<>& equation = dynamics.equation_of_motion();
+  for (const double spring : {0.0, 1e6}) {
+    const VectorXd stiffness = VectorXd::Constant(7, spring);
+    VectorXd q = rest;
+    VectorXd v = VectorXd::Zero(7);
+    for (int i = 0; i < 1000; ++i) {
+      kinematics.Update(q, v);
+      dynamics.Update(kinematics);
+      // begin implicit_step
+      MatrixXd mass_matrix = equation.mass_matrix;
+      mass_matrix.diagonal() += time_step * (damping + time_step * stiffness);
+      const VectorXd acceleration = mass_matrix.llt().solve(
+          torques - equation.coriolis_matrix * v - equation.gravity_torques -
+          damping.cwiseProduct(v) - stiffness.cwiseProduct(q - rest + time_step * v));
+      // end
+      v += time_step * acceleration;
+      model.Integrate(q, v, time_step, q);
+    }
+    EXPECT_LT(v.norm(), 10.0);
+    if (spring > 0.0) {  // the springs carry the arm
+      const VectorXd load = equation.gravity_torques - torques;
+      EXPECT_TRUE(IsNear(stiffness.cwiseProduct(rest - q), load, 1e-3));
+    }
 
-  // Without the damping in the mass matrix, the velocity grows without a limit
-  q = Arm().q;
-  v.setZero();
-  for (int i = 0; i < 1000 && v.norm() < 1e3; ++i) {
-    kinematics.Update(q, v);
-    forward_dynamics.Update(kinematics, torques - damping.cwiseProduct(v));
-    v += time_step * forward_dynamics.acceleration();
-    model.Integrate(q, v, time_step, q);
+    // Without them in the mass matrix, the velocity grows without a limit
+    q = rest;
+    v.setZero();
+    for (int i = 0; i < 1000 && v.norm() < 1e3; ++i) {
+      kinematics.Update(q, v);
+      const VectorXd losses = damping.cwiseProduct(v) + stiffness.cwiseProduct(q - rest);
+      forward_dynamics.Update(kinematics, torques - losses);
+      v += time_step * forward_dynamics.acceleration();
+      model.Integrate(q, v, time_step, q);
+    }
+    EXPECT_GT(v.norm(), 1e3) << spring;
   }
-  EXPECT_GT(v.norm(), 1e3);
 }
 
 TEST(DynamicsTest, ForceOnTheHand) {

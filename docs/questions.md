@@ -591,17 +591,19 @@ v += time_step * forward_dynamics.acceleration();
 model.Integrate(q, v, time_step, q);
 ```
 
-If a light joint has a strong damping, this explodes. Then the damping also belongs into the mass matrix:
+If a light joint has a strong damping or a stiff spring, this explodes. Then both also belong into the
+mass matrix. The springs pull towards the positions `rest`:
 
 ```cpp
 MatrixXd mass_matrix = equation.mass_matrix;
-mass_matrix.diagonal() += time_step * damping;
-const VectorXd acceleration =
-    mass_matrix.llt().solve(torques - equation.coriolis_matrix * v - equation.gravity_torques -
-                            damping.cwiseProduct(v));
+mass_matrix.diagonal() += time_step * (damping + time_step * stiffness);
+const VectorXd acceleration = mass_matrix.llt().solve(
+    torques - equation.coriolis_matrix * v - equation.gravity_torques -
+    damping.cwiseProduct(v) - stiffness.cwiseProduct(q - rest + time_step * v));
 ```
 
-For contacts, use a simulator such as MuJoCo or Drake.
+Nothing stops a joint at its limits. An end stop is such a spring that is only there as long as the joint
+is beyond the limit, which is its `rest`. For contacts, use a simulator such as MuJoCo or Drake.
 [compliant_arm.cc](../examples/compliant_arm.cc) shows this.
 
 ### How do I find the force that acts on the hand?
