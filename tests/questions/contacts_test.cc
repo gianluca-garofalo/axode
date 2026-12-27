@@ -14,6 +14,7 @@
 #include <axode/robot/inverse_dynamics.h>
 #include <axode/robot/joint.h>
 #include <axode/robot/kinematics.h>
+#include <axode/robot/linearization.h>
 #include <axode/robot/model_operations.h>
 #include <axode/robot/robot_builder.h>
 #include <axode/robot/robot_model.h>
@@ -265,6 +266,91 @@ TEST(WheelsTest, VehicleWithTwoDrives) {
   motion.Update(dynamics.equation_of_motion(), v, torques, rolling.matrix());
   EXPECT_TRUE(
       IsNear(Value(basis) * rate_of_w + Derivative<1>(basis) * w, motion.acceleration(), 1e-12));
+}
+
+// A frequent question, for example https://robotics.stackexchange.com/questions/43
+TEST(WheelsTest, BalancingRobot) {
+  const double radius = 0.1;
+  const auto at = [](double y, double z) {
+    return axode::Pose<double>(Eigen::Translation3d(0.0, y, z));
+  };
+  const axode::Inertia disk = axode::Inertia::FromCenterOfMass(
+      0.5, Vector3d::Zero(), Vector3d(0.00125, 0.0025, 0.00125).asDiagonal());
+  const axode::Inertia body =
+      axode::Inertia::FromCenterOfMass(5.0, {0.0, 0.0, 0.4}, Vector3d(0.2, 0.2, 0.05).asDiagonal());
+  const axode::Joint about_y = axode::Joint::Revolute(Vector3d::UnitY());
+  const axode::RobotModel model =
+      axode::RobotBuilder("balancing robot")
+          .AddLink({.name = "axle",
+                    .joint = axode::Joint::Planar(Vector3d::UnitZ()),
+                    .placement = at(0.0, radius)})
+          .AddLink({.name = "body", .parent = "axle", .joint = about_y, .inertia = body})
+          .AddLink({.name = "left",
+                    .parent = "body",
+                    .joint = about_y,
+                    .placement = at(0.2, 0.0),
+                    .inertia = disk})
+          .AddLink({.name = "right",
+                    .parent = "body",
+                    .joint = about_y,
+                    .placement = at(-0.2, 0.0),
+                    .inertia = disk})
+          .Build();
+  const VectorXd zero = VectorXd::Zero(6);
+  axode::Kinematics<2> kinematics(model);
+  axode::FrameMotion<1> left(model, "left");
+  axode::FrameMotion<1> right(model, "right");
+  axode::LinearConstraints<1> rolling(6, 6);
+  const auto roll = [&] {
+    left.Update(kinematics);
+    right.Update(kinematics);
+    rolling.Clear();
+    Check(RollWheel(left, Vector3d::UnitY(), radius, rolling));
+    Check(RollWheel(right, Vector3d::UnitY(), radius, rolling));
+  };
+  kinematics.Update(zero, zero, zero);
+  roll();
+  axode::Linearization linearization(model);
+  linearization.Update(kinematics);
+  // begin balance
+  // Every column is a velocity that the wheels allow
+  MatrixXd n = MatrixXd::Zero(6, 3);
+  n(0, 0) = 1.0;  // driving
+  n(2, 1) = 1.0;  // turning
+  n(3, 2) = 1.0;  // tilting
+  const MatrixXd a = Value(rolling.matrix());
+  n.bottomRows(2) = a.rightCols(2).colPivHouseholderQr().solve(-a.leftCols(4) * n.topRows(4));
+
+  const Eigen::LLT<MatrixXd> mass(n.transpose() * linearization.mass_matrix() * n);
+  MatrixXd state_matrix = MatrixXd::Zero(6, 6);
+  state_matrix.topRightCorner(3, 3).setIdentity();
+  state_matrix.bottomLeftCorner(3, 3) =
+      -mass.solve(n.transpose() * linearization.stiffness_matrix() * n);
+  MatrixXd input_matrix = MatrixXd::Zero(6, 2);  // for the torques of both motors
+  input_matrix.bottomRows(3) = mass.solve(n.bottomRows(2).transpose());
+  // end
+
+  // The same from the robot whose wheels roll without slipping
+  axode::DynamicMatrices dynamics(model);
+  axode::ConstrainedMotion motion(6, 6);
+  const auto acceleration = [&](double tilt, const Vector2d& torques) {
+    const VectorXd q{{0.0, 0.0, 0.0, tilt, 0.0, 0.0}};
+    kinematics.Update(q, zero, zero);
+    roll();
+    dynamics.Update(kinematics);
+    VectorXd generalized_forces = zero;
+    generalized_forces.tail(2) = torques;
+    motion.Update(dynamics.equation_of_motion(), zero, generalized_forces, rolling.matrix());
+    const VectorXd& result = motion.acceleration();
+    return Vector3d(result[0], result[2], result[3]);
+  };
+  const double h = 1e-5;
+  EXPECT_TRUE(IsNear(state_matrix.bottomRows(3).col(2),
+                     (acceleration(h, {0.0, 0.0}) - acceleration(-h, {0.0, 0.0})) / (2.0 * h),
+                     1e-7));
+  EXPECT_TRUE(IsNear(input_matrix.bottomRows(3).col(0), acceleration(0.0, {1.0, 0.0}), 1e-12));
+  EXPECT_TRUE(IsNear(input_matrix.bottomRows(3).col(1), acceleration(0.0, {0.0, 1.0}), 1e-12));
+  EXPECT_GT(state_matrix(5, 2), 0.0);  // falls without control
 }
 
 }  // namespace

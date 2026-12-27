@@ -776,6 +776,35 @@ const Eigen::Vector2d rates =
 `VelocityChange` with `overdot::NullSpaceBasis(rolling.matrix())` gives an equation of motion without the
 forces at the wheels. `steered_wheels.h` is for wheels that can be steered.
 
+### How do I balance a robot on two wheels?
+
+An LQR needs a linear model, but a `StateSpace` does not know that the wheels roll without slipping. So only
+consider the motions that they allow. The motors sit between the body and the wheels. Therefore, the wheels
+are children of the body, and the body turns about a massless link with the `Joint::Planar`. For the robot
+at rest and upright, with `rolling` from above:
+
+```cpp
+// Every column is a velocity that the wheels allow
+MatrixXd n = MatrixXd::Zero(6, 3);
+n(0, 0) = 1.0;  // driving
+n(2, 1) = 1.0;  // turning
+n(3, 2) = 1.0;  // tilting
+const MatrixXd a = Value(rolling.matrix());
+n.bottomRows(2) = a.rightCols(2).colPivHouseholderQr().solve(-a.leftCols(4) * n.topRows(4));
+
+const Eigen::LLT<MatrixXd> mass(n.transpose() * linearization.mass_matrix() * n);
+MatrixXd state_matrix = MatrixXd::Zero(6, 6);
+state_matrix.topRightCorner(3, 3).setIdentity();
+state_matrix.bottomLeftCorner(3, 3) =
+    -mass.solve(n.transpose() * linearization.stiffness_matrix() * n);
+MatrixXd input_matrix = MatrixXd::Zero(6, 2);  // for the torques of both motors
+input_matrix.bottomRows(3) = mass.solve(n.bottomRows(2).transpose());
+```
+
+The state consists of the distances and angles that the robot has driven, turned and tilted, and of their
+rates. Functions such as `scipy.linalg.solve_continuous_are` lead from both matrices to the gains, which are
+constants. The same works for other constraints that need no forces at rest.
+
 ### Two joints of my robot cannot move independently
 
 If one follows the other, like the fingers of many grippers, the element `<mimic>` of a URDF file is all
