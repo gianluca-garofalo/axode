@@ -178,10 +178,10 @@ cost.AddLeastSquares(goal.matrix(), goal.lower(), weights);
 Most mistakes do not compile or throw an exception. These are frequent ones that the library cannot
 recognize:
 
-- **`auto` for a sum or a product.** `const auto torques = Value(a) + Value(b);` is not a vector, but an
-  expression of Eigen that refers to two matrices which no longer exist. Write
-  `const Eigen::VectorXd torques = ...` instead, or append `.eval()`. `auto` is fine for a function that
-  returns a new matrix, such as `Value(a)`.
+- **`auto` for a sum, a product or a part.** `const auto torques = Value(a) + Value(b);` is not a vector,
+  but an expression of Eigen that refers to two matrices which no longer exist. `Value(a).head(3)` refers
+  to one of them. Write `const Eigen::VectorXd torques = ...` instead, or append `.eval()`. `auto` is fine
+  for a function that returns a new matrix, such as `Value(a)`.
 - **An `Update` or a `Clear` that is missing.** A calculation only knows the arguments of its last
   `Update`: without that of `FrameMotion`, a controller uses an old pose of the hand. A `QuadraticCost`
   and a `Potential` add up everything since the last `Clear`, and `AddExternalWrench` adds to what the
