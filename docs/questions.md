@@ -588,7 +588,8 @@ There is no function for it, but its parts are there. For an arm with ordinary j
 ```cpp
 /// Returns nothing if the goal is out of reach, or if the search gets stuck on the way.
 std::optional<VectorXd> FindConfiguration(const axode::RobotModel& model, const axode::Frame& frame,
-                                          const axode::Pose<double>& goal, VectorXd q) {
+                                          const axode::Pose<double>& goal, VectorXd q,
+                                          double tolerance = 1e-9) {
   const VectorXd& lower = model.limits().lower;
   const VectorXd& upper = model.limits().upper;
   axode::Kinematics<0> kinematics(model);
@@ -600,7 +601,7 @@ std::optional<VectorXd> FindConfiguration(const axode::RobotModel& model, const 
     task.Clear();
     TrackPose(motion, overdot::Constant(goal), task);
     const VectorXd error = task.error();
-    if (error.norm() < 1e-9) return q;
+    if (error.norm() < tolerance) return q;
     // A joint at its limit rests while the error pushes it outward
     MatrixXd j = task.jacobian();
     const VectorXd pushed = (q - j.transpose() * error).cwiseMax(lower).cwiseMin(upper);
@@ -633,8 +634,8 @@ because the search weighs them against radians. In millimeters, it finds much le
 
 ### Only the position matters, or the direction of a tool
 
-Then the task has fewer rows. An arm with fewer than six joints also needs that, because it cannot reach
-every pose. This is enough for a drill, for example, which points along the z axis of the hand:
+Then the task has fewer rows. This is enough for a drill, for example, which points along the z axis of the
+hand:
 
 ```cpp
 task.Clear();
@@ -652,6 +653,33 @@ if (i < 50) {
   step += wish - j.completeOrthogonalDecomposition().solve(j * wish);
 }
 ```
+
+### My arm has fewer than six joints
+
+It cannot reach every pose. Rounded numbers are enough to put one out of its reach, and then the search finds
+nothing. What helps depends on the goal:
+
+- For numbers with three digits, choose a `tolerance` of `3e-3`.
+- Leave out the rows that do not matter, as above. For most arms with five joints, a position and a direction
+  are still too much, because the last joint only turns the tool about its own axis.
+- Let the hand go to the position and turn as far as it can. For this, the orientation gets a small weight:
+
+```cpp
+VectorXd error = task.error();
+MatrixXd j = task.jacobian();
+// The position is a hundred times as important as the orientation
+error.tail(error.size() - 3) *= 0.01;
+j.bottomRows(error.size() - 3) *= 0.01;
+// The error does not vanish, so remember the closest configuration
+if (error.norm() < smallest) {
+  smallest = error.norm();
+  closest = q;
+}
+```
+
+Keep `smallest` and `closest` for several starts. With its elbow on the other side, the arm may bring its hand
+much closer to the goal. Do not combine this with the greater damping for
+[goals that are out of reach](#what-if-the-goal-is-out-of-reach), or the search often ends too early.
 
 ### How do I point a camera at something?
 
