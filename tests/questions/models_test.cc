@@ -143,6 +143,39 @@ TEST(ModelsTest, OrderOfTheJoints) {
   EXPECT_DOUBLE_EQ(v.squaredNorm(), 1.0 + 4.0 + 9.0);
 }
 
+// https://robotics.stackexchange.com/questions/42406
+TEST(ModelsTest, InertiaFromACadProgram) {
+  // A body of points, each with 20 g, and what such a program shows about it
+  std::mt19937 generator(1);
+  std::uniform_real_distribution<double> number(-50.0, 50.0);
+  const Eigen::Matrix3Xd points =
+      Eigen::Matrix3Xd::NullaryExpr(3, 8, [&] { return number(generator); });
+  const double grams = 20.0 * 8.0;
+  const Vector3d center_in_mm = points.rowwise().mean();
+  const Matrix3d products =  // the integrals of x x, x y and so on, without a sign
+      20.0 * (points.colwise() - center_in_mm) * (points.colwise() - center_in_mm).transpose();
+  const double lxx = products(1, 1) + products(2, 2);
+  const double lyy = products(0, 0) + products(2, 2);
+  const double lzz = products(0, 0) + products(1, 1);
+  const double lxy = products(0, 1);
+  const double lxz = products(0, 2);
+  const double lyz = products(1, 2);
+
+  // begin cad
+  const Matrix3d moments{{lxx, -lxy, -lxz}, {-lxy, lyy, -lyz}, {-lxz, -lyz, lzz}};  // in g mm²
+  const axode::Inertia inertia =
+      axode::Inertia::FromCenterOfMass(1e-3 * grams, 1e-3 * center_in_mm, 1e-9 * moments);
+  // end
+
+  Matrix3d expected = Matrix3d::Zero();  // about the origin, from the definition
+  for (const auto& point : points.colwise()) {
+    const Matrix3d lever = axode::Skew(1e-3 * point);
+    expected -= 0.02 * lever * lever;
+  }
+  EXPECT_NEAR(inertia.mass(), 0.16, 1e-15);
+  EXPECT_TRUE(IsNear(inertia.rotational_inertia(), expected, 1e-15));
+}
+
 TEST(ModelsTest, Load) {
   const auto [arm, q, v, a] = Arm();
   // begin load

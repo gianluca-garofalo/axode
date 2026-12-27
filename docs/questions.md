@@ -127,6 +127,22 @@ for (std::size_t i = 0; i < names.size(); ++i) {
 
 In a control loop, look up `q_index` and `v_index` once before it begins.
 
+### Which numbers of my CAD program describe a link?
+
+The moments of inertia about the center of mass, along the axes of the link. SolidWorks calls them "taken
+at the center of mass and aligned with the output coordinate system". It shows the products of inertia as
+`∫ x y dm` unless you choose the negative notation, but a matrix of inertia contains `-∫ x y dm`, and so does
+`<inertia>` in a URDF file. So change their signs, and the units:
+
+```cpp
+const Matrix3d moments{{lxx, -lxy, -lxz}, {-lxy, lyy, -lyz}, {-lxz, -lyz, lzz}};  // in g mm²
+const axode::Inertia inertia =
+    axode::Inertia::FromCenterOfMass(1e-3 * grams, 1e-3 * center_in_mm, 1e-9 * moments);
+```
+
+Check the signs twice, because with the wrong ones the link becomes its mirror image, and no program can
+notice that.
+
 ### How do I add a tool or a load?
 
 Attach it. A thing without joints is a robot as well:
