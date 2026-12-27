@@ -544,9 +544,12 @@ for (const axode::Pose<double>& propeller : propellers) {
 forward_dynamics.Update(kinematics, effect * thrusts);
 ```
 
-The matrix is constant, because the velocity of the base is given along its own axes. For an LQR, `A` is
-the `state_matrix()` of a `StateSpace`, and `B` is its `input_matrix() * effect`. The column of a thruster
-at a moving link is `Jᵀ w` with the `BodyJacobian` of its frame, so it changes with the configuration.
+The matrix is constant, because the velocity of the base is given along its own axes. The column of a
+thruster at a moving link is `Jᵀ w` with the `BodyJacobian` of its frame, so it changes with the configuration.
+
+For [an LQR](#how-do-i-balance-a-robot-with-an-lqr), `A` is the `state_matrix()` of a `StateSpace`, and `B` is
+its `input_matrix() * effect`. The path of a drone determines its attitude and its thrust, see the
+[answers of Overdot](https://github.com/gianluca-garofalo/overdot/blob/main/docs/questions.md#which-attitude-and-thrust-does-a-drone-need-on-its-path).
 
 A robot in space moves its base as soon as it moves a joint, because its momentum stays the same.
 `ForwardDynamics` considers this. If only the velocities of the joints are given, this is the one of the
