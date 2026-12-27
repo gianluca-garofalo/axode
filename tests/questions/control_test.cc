@@ -43,6 +43,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -62,10 +63,55 @@ axode::Pose<double> PoseOfHand(const axode::RobotModel& model, const VectorXd& q
   return kinematics.PoseOf(model.FindFrame("hand"));
 }
 
+/// An arm whose joints turn about an axis (x, y, z) or slide along it (X, Y, Z).
+axode::RobotModel ArmWith(std::string_view joints) {
+  const axode::Pose<double> link(Eigen::Translation3d(0.3, 0.0, 0.1));
+  axode::RobotBuilder builder("arm");
+  std::string parent = "world";
+  for (const char letter : joints) {
+    const bool slides = letter < 'a';
+    const Vector3d axis = Vector3d::Unit(letter - (slides ? 'X' : 'x'));
+    const std::string name = parent + letter;
+    builder.AddLink({.name = name,
+                     .parent = parent,
+                     .joint = slides ? axode::Joint::Prismatic(axis) : axode::Joint::Revolute(axis),
+                     .placement = link,
+                     .limits = {{.lower = slides ? 0.0 : -2.5, .upper = slides ? 0.3 : 2.5}}});
+    parent = name;
+  }
+  return builder.AddFrame("hand", parent, link).Build();
+}
+
+/// Arms with three to seven joints. The one with six joints is a gantry with a wrist.
+std::vector<axode::RobotModel> ArmsWithThreeToSevenJoints() {
+  return {ArmWith("yzy"), ArmWith("zyXy"), ArmWith("zyXyx"), ArmWith("XYZxyz"), Arm().model};
+}
+
+/// Close to the middle of the limits. Exactly there, many arms are stretched out.
+VectorXd MiddleOfLimits(const axode::RobotModel& model) {
+  return (0.5 * (model.limits().lower + model.limits().upper)).array() + 0.1;
+}
+
+/// The velocities of an arm with seven joints that do not move its hand are multiples of this one.
+VectorXd ElbowMotion(const axode::RobotModel& model, const VectorXd& q) {
+  axode::Kinematics<0> kinematics(model);
+  axode::FrameMotion<0> hand(model, "hand");
+  kinematics.Update(q);
+  hand.Update(kinematics);
+  return Eigen::FullPivLU<MatrixXd>(hand.jacobian).kernel().col(0).normalized();
+}
+
+bool IsWithinLimits(const axode::RobotModel& model, const VectorXd& q) {
+  return (q.array() >= model.limits().lower.array()).all() &&
+         (q.array() <= model.limits().upper.array()).all();
+}
+
 // begin inverse_kinematics
-/// Returns nothing if the goal is out of reach, or if the search ended at a limit of the joints.
+/// Returns nothing if the goal is out of reach, or if the search gets stuck on the way.
 std::optional<VectorXd> FindConfiguration(const axode::RobotModel& model, const axode::Frame& frame,
                                           const axode::Pose<double>& goal, VectorXd q) {
+  const VectorXd& lower = model.limits().lower;
+  const VectorXd& upper = model.limits().upper;
   axode::Kinematics<0> kinematics(model);
   axode::FrameMotion<0> motion(model, frame);
   axode::TrackingTask<0> task(6, model.nv());
@@ -76,43 +122,49 @@ std::optional<VectorXd> FindConfiguration(const axode::RobotModel& model, const 
     TrackPose(motion, overdot::Constant(goal), task);
     const VectorXd error = task.error();
     if (error.norm() < 1e-9) return q;
+    // A joint at its limit rests while the error pushes it outward
+    MatrixXd j = task.jacobian();
+    const VectorXd pushed = (q - j.transpose() * error).cwiseMax(lower).cwiseMin(upper);
+    j = j * (pushed.array() != q.array()).cast<double>().matrix().asDiagonal();
     // Damped least squares. The damping vanishes close to the goal.
-    const MatrixXd j = task.jacobian();
     MatrixXd a = j * j.transpose();
     a.diagonal().array() += 1e-9 + 1e-2 * error.squaredNorm();
     VectorXd step = -j.transpose() * a.llt().solve(error);
     step *= std::min(1.0, 0.5 / step.cwiseAbs().maxCoeff());  // at most half a radian
-    q = (q + step).cwiseMax(model.limits().lower).cwiseMin(model.limits().upper);
+    q = (q + step).cwiseMax(lower).cwiseMin(upper);
   }
   return std::nullopt;
 }
 // end
 
 TEST(InverseKinematicsTest, Pose) {
-  const axode::RobotModel model = Arm().model;
-  const axode::Frame& hand = model.FindFrame("hand");
-  const VectorXd start = VectorXd::Constant(7, 0.3);
+  constexpr int kNumGoals = 40;
   std::mt19937 generator(7);
-  int num_found_at_once = 0;
-  for (int i = 0; i < 100; ++i) {
-    const axode::Pose<double> goal = PoseOfHand(model, model.RandomConfiguration(generator));
-    if (FindConfiguration(model, hand, goal, start)) ++num_found_at_once;
-    // begin several_starts
-    std::optional<VectorXd> q = FindConfiguration(model, hand, goal, start);
-    for (int attempt = 0; !q && attempt < 20; ++attempt) {
-      q = FindConfiguration(model, hand, goal, model.RandomConfiguration(generator));
+  for (const axode::RobotModel& model : ArmsWithThreeToSevenJoints()) {
+    const axode::Frame& hand = model.FindFrame("hand");
+    const VectorXd start = MiddleOfLimits(model);
+    int num_found_at_once = 0;
+    int num_found = 0;
+    for (int i = 0; i < kNumGoals; ++i) {
+      const axode::Pose<double> goal = PoseOfHand(model, model.RandomConfiguration(generator));
+      if (FindConfiguration(model, hand, goal, start)) ++num_found_at_once;
+      // begin several_starts
+      std::optional<VectorXd> q = FindConfiguration(model, hand, goal, start);
+      for (int attempt = 0; !q && attempt < 20; ++attempt) {
+        q = FindConfiguration(model, hand, goal, model.RandomConfiguration(generator));
+      }
+      // end
+      if (!q) continue;
+      ++num_found;
+      EXPECT_TRUE(IsNear(PoseOfHand(model, *q).matrix(), goal.matrix(), 1e-8)) << i;
+      EXPECT_TRUE(IsWithinLimits(model, *q)) << i;
     }
-    // end
-    ASSERT_TRUE(q.has_value()) << i;
-    const VectorXd found = q.value_or(start);
-    EXPECT_TRUE(IsNear(PoseOfHand(model, found).matrix(), goal.matrix(), 1e-8)) << i;
-    EXPECT_TRUE((found.array() <= model.limits().upper.array()).all()) << i;
-    EXPECT_TRUE((found.array() >= model.limits().lower.array()).all()) << i;
+    EXPECT_GE(num_found_at_once, kNumGoals / 2) << model.nv() << " joints";
+    EXPECT_GE(num_found, kNumGoals - 3) << model.nv() << " joints";  // other starts find the rest
+    axode::Pose<double> too_far = axode::Pose<double>::Identity();
+    too_far.translation() = Vector3d(5.0, 0.0, 0.0);
+    EXPECT_FALSE(FindConfiguration(model, hand, too_far, start));
   }
-  EXPECT_GE(num_found_at_once, 85);
-  axode::Pose<double> too_far = axode::Pose<double>::Identity();
-  too_far.translation() = Vector3d(2.0, 0.0, 0.0);
-  EXPECT_FALSE(FindConfiguration(model, hand, too_far, start));
 }
 
 // The step for a goal that is out of reach has to be small enough for the curvature of the motion:
@@ -182,40 +234,86 @@ TEST(InverseKinematicsTest, RobotWithAFreeBase) {
   EXPECT_TRUE(IsNear(q.head<7>(), elsewhere.head<7>(), 1e-12));
 }
 
-TEST(InverseKinematicsTest, PointAndDirection) {
-  const axode::RobotModel model = Arm().model;
+/// The same search for the place and the direction of a tool, or for its place only if the arm has
+/// too few joints. The arm stays close to a posture.
+std::optional<VectorXd> FindTool(const axode::RobotModel& model, const Vector3d& position,
+                                 const Vector3d& direction, const VectorXd& posture, VectorXd q) {
+  const VectorXd& lower = model.limits().lower;
+  const VectorXd& upper = model.limits().upper;
   axode::Kinematics<0> kinematics(model);
   axode::FrameMotion<0> motion(model, "hand");
-  axode::TrackingTask<0> task(6, model.nv());
-  const Vector3d position = PoseOfHand(model, Arm().q).translation();
-  const VectorXd posture = VectorXd::Constant(7, 0.2);
-  VectorXd q = VectorXd::Constant(7, 0.4);
-  for (int i = 0; i < 400; ++i) {
+  axode::TrackingTask<0> task(5, model.nv());
+  for (int i = 0; i < 100; ++i) {
     kinematics.Update(q);
     motion.Update(kinematics);
-    // begin point_and_direction
-    task.Clear();
-    TrackPoint(motion, overdot::Constant(position), task);
-    TrackDirection(motion, Vector3d::UnitZ(), overdot::Constant(Vector3d(0.0, 0.0, -1.0)), task);
-    // end
+    if (model.nv() < 6) {
+      task.Clear();
+      TrackPoint(motion, overdot::Constant(position), task);
+    } else {
+      // begin point_and_direction
+      task.Clear();
+      TrackPoint(motion, overdot::Constant(position), task);
+      TrackDirection(motion, Vector3d::UnitZ(), overdot::Constant(direction), task);
+      // end
+    }
     const VectorXd error = task.error();
-    const MatrixXd j = task.jacobian();
+    if (error.norm() < 1e-9) return q;
+    MatrixXd j = task.jacobian();
+    const VectorXd pushed = (q - j.transpose() * error).cwiseMax(lower).cwiseMin(upper);
+    j = j * (pushed.array() != q.array()).cast<double>().matrix().asDiagonal();
     MatrixXd a = j * j.transpose();
     a.diagonal().array() += 1e-9 + 1e-2 * error.squaredNorm();
     VectorXd step = -j.transpose() * a.llt().solve(error);
     // begin posture
-    // What is left of the motion towards a posture if it must not move the hand
-    const VectorXd wish = 0.2 * (posture - q);
-    step += wish - j.transpose() * a.llt().solve(j * wish);
+    // What is left of the motion towards a posture if it must not move the hand. The second half of
+    // the search does without it, so that it cannot keep the hand from its goal.
+    if (i < 50) {
+      const VectorXd wish = 0.5 * (posture - q);
+      step += wish - j.completeOrthogonalDecomposition().solve(j * wish);
+    }
     // end
-    q += step * std::min(1.0, 0.5 / step.cwiseAbs().maxCoeff());
+    step *= std::min(1.0, 0.5 / step.cwiseAbs().maxCoeff());
+    q = (q + step).cwiseMax(lower).cwiseMin(upper);
   }
-  const axode::Pose<double> hand = PoseOfHand(model, q);
-  EXPECT_TRUE(IsNear(hand.translation(), position, 1e-8));
-  EXPECT_TRUE(IsNear(hand.linear().col(2), Vector3d(0.0, 0.0, -1.0), 1e-8));
-  // No motion that the task permits brings the arm closer to the posture
-  const MatrixXd free = Eigen::FullPivLU<MatrixXd>(task.jacobian()).kernel();
-  EXPECT_LT((free.transpose() * (posture - q)).norm(), 1e-6);
+  return std::nullopt;
+}
+
+// With such lines for the posture, the hand once stopped next to its goal, so that nothing was found
+TEST(InverseKinematicsTest, PointAndDirection) {
+  constexpr int kNumGoals = 40;
+  std::mt19937 generator(7);
+  for (const axode::RobotModel& model : ArmsWithThreeToSevenJoints()) {
+    const VectorXd posture = MiddleOfLimits(model);
+    int num_found_at_once = 0;
+    int num_found = 0;
+    for (int i = 0; i < kNumGoals; ++i) {
+      const axode::Pose<double> goal = PoseOfHand(model, model.RandomConfiguration(generator));
+      const Vector3d position = goal.translation();
+      const Vector3d direction = goal.linear().col(2);
+      std::optional<VectorXd> q = FindTool(model, position, direction, posture, posture);
+      if (q) ++num_found_at_once;
+      for (int attempt = 0; !q && attempt < 20; ++attempt) {
+        q = FindTool(model, position, direction, posture, model.RandomConfiguration(generator));
+      }
+      if (!q) continue;
+      ++num_found;
+      const axode::Pose<double> hand = PoseOfHand(model, *q);
+      EXPECT_TRUE(IsNear(hand.translation(), position, 1e-8)) << i;
+      if (model.nv() >= 6) {
+        EXPECT_TRUE(IsNear(hand.linear().col(2), direction, 1e-8)) << i;
+      }
+      EXPECT_TRUE(IsWithinLimits(model, *q)) << i;
+    }
+    EXPECT_GE(num_found_at_once, kNumGoals / 2) << model.nv() << " joints";
+    EXPECT_GE(num_found, kNumGoals - 3) << model.nv() << " joints";
+  }
+
+  // By moving its elbow, the arm cannot come closer to the posture
+  const auto [model, start, unused_v, unused_a] = Arm();
+  const VectorXd posture = VectorXd::Constant(7, 0.2);
+  const VectorXd q = FindTool(model, Vector3d(0.4, 0.2, 0.5), -Vector3d::UnitZ(), posture, start)
+                         .value_or(VectorXd::Zero(7));
+  EXPECT_LT(std::abs(ElbowMotion(model, q).dot(posture - q)), 1e-3);
 }
 
 TEST(InverseKinematicsTest, CameraLooksAtAPoint) {

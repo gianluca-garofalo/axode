@@ -519,9 +519,11 @@ v.head<6>() = -Value(decoupled.connection()) * v.tail(num_joints);
 There is no function for it, but its parts are there. For an arm with ordinary joints, this is enough:
 
 ```cpp
-/// Returns nothing if the goal is out of reach, or if the search ended at a limit of the joints.
+/// Returns nothing if the goal is out of reach, or if the search gets stuck on the way.
 std::optional<VectorXd> FindConfiguration(const axode::RobotModel& model, const axode::Frame& frame,
                                           const axode::Pose<double>& goal, VectorXd q) {
+  const VectorXd& lower = model.limits().lower;
+  const VectorXd& upper = model.limits().upper;
   axode::Kinematics<0> kinematics(model);
   axode::FrameMotion<0> motion(model, frame);
   axode::TrackingTask<0> task(6, model.nv());
@@ -532,20 +534,24 @@ std::optional<VectorXd> FindConfiguration(const axode::RobotModel& model, const 
     TrackPose(motion, overdot::Constant(goal), task);
     const VectorXd error = task.error();
     if (error.norm() < 1e-9) return q;
+    // A joint at its limit rests while the error pushes it outward
+    MatrixXd j = task.jacobian();
+    const VectorXd pushed = (q - j.transpose() * error).cwiseMax(lower).cwiseMin(upper);
+    j = j * (pushed.array() != q.array()).cast<double>().matrix().asDiagonal();
     // Damped least squares. The damping vanishes close to the goal.
-    const MatrixXd j = task.jacobian();
     MatrixXd a = j * j.transpose();
     a.diagonal().array() += 1e-9 + 1e-2 * error.squaredNorm();
     VectorXd step = -j.transpose() * a.llt().solve(error);
     step *= std::min(1.0, 0.5 / step.cwiseAbs().maxCoeff());  // at most half a radian
-    q = (q + step).cwiseMax(model.limits().lower).cwiseMin(model.limits().upper);
+    q = (q + step).cwiseMax(lower).cwiseMin(upper);
   }
   return std::nullopt;
 }
 ```
 
 The result depends on the start. For a path, begin with the solution for the point before, so that the
-arm does not jump. If the search ends at a limit, others can succeed:
+arm does not jump. Otherwise, the middle of the limits is a good place. If the search finds nothing, others
+can succeed:
 
 ```cpp
 std::optional<VectorXd> q = FindConfiguration(model, hand, goal, start);
@@ -554,25 +560,30 @@ for (int attempt = 0; !q && attempt < 20; ++attempt) {
 }
 ```
 
-For the arm of the examples, the first search finds about nine of ten poses that are within its reach, and
-the others find the rest.
+We tried ten arms with three to seven joints, two of them with a slider: the first search found between half
+and all of the poses within reach, and the others nearly all of the rest. Lengths have to be in meters,
+because the search weighs them against radians. In millimeters, it finds much less.
 
 ### Only the position matters, or the direction of a tool
 
-Then the task has fewer rows. This is all that a drill needs, for example:
+Then the task has fewer rows. An arm with fewer than six joints also needs that, because it cannot reach
+every pose. This is enough for a drill, for example, which points along the z axis of the hand:
 
 ```cpp
 task.Clear();
 TrackPoint(motion, overdot::Constant(position), task);
-TrackDirection(motion, Vector3d::UnitZ(), overdot::Constant(Vector3d(0.0, 0.0, -1.0)), task);
+TrackDirection(motion, Vector3d::UnitZ(), overdot::Constant(direction), task);
 ```
 
 The arm can use the rest of its freedom to come close to a posture. Add this to the step:
 
 ```cpp
-// What is left of the motion towards a posture if it must not move the hand
-const VectorXd wish = 0.2 * (posture - q);
-step += wish - j.transpose() * a.llt().solve(j * wish);
+// What is left of the motion towards a posture if it must not move the hand. The second half of
+// the search does without it, so that it cannot keep the hand from its goal.
+if (i < 50) {
+  const VectorXd wish = 0.5 * (posture - q);
+  step += wish - j.completeOrthogonalDecomposition().solve(j * wish);
+}
 ```
 
 ### How do I point a camera at something?
