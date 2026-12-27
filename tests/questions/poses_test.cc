@@ -216,41 +216,61 @@ TEST(PosesTest, RatesOfRollPitchAndYaw) {
 
 TEST(PosesTest, DifferenceBetweenOrientations) {
   const Vector3d axis = Vector3d(1.0, -2.0, 2.0) / 3.0;
+  const Eigen::AngleAxisd tilt(0.2, axis.unitOrthogonal());
   const Matrix3d first = FromRollPitchYaw({0.3, -0.7, 1.9});
-  const Matrix3d second = Eigen::AngleAxisd(1.1, axis) * first;
-  // begin difference
-  // The turn that leads from the first orientation to the second one: it points along the axis, and
-  // its length is the angle, which is at most half a turn
-  const Vector3d turn = axode::Log(second * first.transpose());
-  const double angle = turn.norm();
-  // The same turn along the axes of the first orientation instead of those of the world
-  const Vector3d along_own_axes = axode::Log(first.transpose() * second);
-  // end
-  EXPECT_NEAR(angle, 1.1, 1e-14);
-  EXPECT_TRUE(IsNear(turn, 1.1 * axis, 1e-14));
-  EXPECT_TRUE(IsNear(first * along_own_axes, turn, 1e-14));
+  for (const double expected : {-3.1, -0.4, 1.7, 3.1}) {
+    const Matrix3d second = first * (Eigen::AngleAxisd(expected, axis) * tilt).toRotationMatrix();
+    // begin difference
+    // The turn that leads from the first orientation to the second one: it points along the axis,
+    // and its length is the angle, which is at most half a turn
+    const Vector3d turn = axode::Log(second * first.transpose());
+    const double angle = turn.norm();
+    // The same turn along the axes of the first orientation instead of those of the world
+    const Vector3d along_own_axes = axode::Log(first.transpose() * second);
+    // Only the part about the axis of a joint, a unit vector seen from the first orientation
+    const Eigen::Quaterniond q(first.transpose() * second);
+    const double joint_angle = 2.0 * std::atan(q.vec().dot(axis) / q.w());
+    // end
+    EXPECT_LE(angle, std::numbers::pi);
+    EXPECT_TRUE(IsNear(Eigen::AngleAxisd(angle, turn / angle) * first, second, 1e-14));
+    EXPECT_TRUE(IsNear(first * along_own_axes, turn, 1e-13));
+    EXPECT_NEAR(joint_angle, expected, 1e-13);
+  }
 }
 
 TEST(PosesTest, Gyroscope) {
   const double dt = 0.01;
   const Vector3d angular_velocity(0.4, -0.9, 1.3);
   const Matrix3d start = FromRollPitchYaw({0.3, -0.7, 1.9});
-  const Matrix3d after_one_second = axode::Exp(angular_velocity) * start;
-  const Vector3d measured = start.transpose() * angular_velocity;  // does not change either
+  const auto truth = [&](double t) -> Matrix3d { return axode::Exp(t * angular_velocity) * start; };
+  Vector3d measured = start.transpose() * angular_velocity;  // does not change either
   Matrix3d rotation = start;
   for (int i = 0; i < 100; ++i) {
     // begin gyroscope
     rotation = rotation * axode::Exp(dt * measured);
     // end
   }
-  EXPECT_TRUE(IsNear(rotation, after_one_second, 1e-13));
+  EXPECT_TRUE(IsNear(rotation, truth(1.0), 1e-13));
   rotation = start;
   for (int i = 0; i < 100; ++i) {
     // begin axes_of_the_world
     rotation = axode::Exp(dt * angular_velocity) * rotation;
     // end
   }
-  EXPECT_TRUE(IsNear(rotation, after_one_second, 1e-13));
+  EXPECT_TRUE(IsNear(rotation, truth(1.0), 1e-13));
+
+  // With this error, the direction that points up would be wrong by 0.16 after 30 s
+  measured += Vector3d(0.02, -0.01, 0.01);
+  rotation = start;
+  for (int i = 1; i <= 3000; ++i) {
+    const Vector3d accelerometer = truth(i * dt).transpose() * Vector3d(0.0, 0.0, 9.81);
+    rotation = rotation * axode::Exp(dt * measured);
+    // begin accelerometer
+    const Vector3d up = rotation * accelerometer.normalized();
+    rotation = axode::Exp(0.01 * up.cross(Vector3d::UnitZ())) * rotation;  // 1 % of the deviation
+    // end
+  }
+  EXPECT_LT((rotation.row(2) - truth(30.0).row(2)).norm(), 0.02);
 }
 
 TEST(PosesTest, PartialDerivativesOfTheJacobian) {

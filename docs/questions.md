@@ -373,16 +373,19 @@ infinite. `TrackPose` and `TrackOrientation` do not need them.
 ### How do I get the difference between two orientations?
 
 ```cpp
-// The turn that leads from the first orientation to the second one: it points along the axis, and
-// its length is the angle, which is at most half a turn
+// The turn that leads from the first orientation to the second one: it points along the axis,
+// and its length is the angle, which is at most half a turn
 const Vector3d turn = axode::Log(second * first.transpose());
 const double angle = turn.norm();
 // The same turn along the axes of the first orientation instead of those of the world
 const Vector3d along_own_axes = axode::Log(first.transpose() * second);
+// Only the part about the axis of a joint, a unit vector seen from the first orientation
+const Eigen::Quaterniond q(first.transpose() * second);
+const double joint_angle = 2.0 * std::atan(q.vec().dot(axis) / q.w());
 ```
 
-Divided by the time between both, this is the mean angular velocity. The difference of two quaternions or
-of their Euler angles is not: the quaternions `q` and `-q` stand for the same orientation, and a yaw of
+Divided by the time between both, `turn` is the mean angular velocity. The difference of two quaternions
+or of their Euler angles is not: the quaternions `q` and `-q` stand for the same orientation, and a yaw of
 179° is close to one of -179°.
 
 `MeanPose` is the mean of several orientations, and `Eigen::Quaterniond::FromTwoVectors(from, to)` the
@@ -404,8 +407,16 @@ rotation = axode::Exp(dt * angular_velocity) * rotation;
 ```
 
 Both are exact if the velocity does not change within `dt`. With the wrong order, the orientation is lost
-after a few seconds. The errors of a sensor still add up. An accelerometer at rest measures
-`rotation.transpose() * Vector3d(0.0, 0.0, 9.81)`, which tells the roll and the pitch, but not the yaw.
+after a few seconds.
+
+The errors of the sensor still add up. An accelerometer measures
+`rotation.transpose() * (acceleration + Vector3d(0.0, 0.0, 9.81))`. While the body does not accelerate, this
+tells which direction points up, and corrects roll and pitch, but not the yaw:
+
+```cpp
+const Vector3d up = rotation * accelerometer.normalized();
+rotation = axode::Exp(0.01 * up.cross(Vector3d::UnitZ())) * rotation;  // 1 % of the deviation
+```
 
 ## Robots with a free base
 
